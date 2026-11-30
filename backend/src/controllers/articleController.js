@@ -31,7 +31,19 @@ const completeCandidateSnapshotStore = createCompleteCandidateSnapshotStore({
   maxSnapshots: env.completeCandidateSnapshotMaxSnapshots,
   maxItems: env.completeCandidateSnapshotMaxItems,
 });
-const archiveService = createArchiveService({ repository: { listArchivePage, countArchiveArticles } });
+const archiveService = createArchiveService({
+  repository: { listArchivePage, countArchiveArticles },
+  async resolveFeedScope(scope) {
+    if (!scope.hasScope) return [];
+    const requested = new Set(scope.feedIds);
+    const feeds = await listFeeds();
+    const known = new Set(feeds.map((feed) => String(feed.id || "")));
+    if (scope.feedIds.some((feedId) => !known.has(feedId))) {
+      throw new ArchiveRequestError("Archive source scope contains an unknown feed.");
+    }
+    return Array.from(requested).sort();
+  },
+});
 
 let articleQueryRequestCounter = 0;
 

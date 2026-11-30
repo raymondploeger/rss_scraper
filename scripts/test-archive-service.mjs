@@ -19,6 +19,32 @@ const service = createArchiveService({
   },
 });
 
+let scopedListFilters;
+let scopedCountFilters;
+const scopedService = createArchiveService({
+  now: () => new Date("2026-11-25T12:00:00.000Z"),
+  repository: {
+    listArchivePage: async ({ filters, limit }) => {
+      scopedListFilters = filters;
+      return records.filter((record) => filters.feedIds.includes(record.feedId)).slice(0, limit);
+    },
+    countArchiveArticles: async (filters) => {
+      scopedCountFilters = filters;
+      return records.filter((record) => filters.feedIds.includes(record.feedId)).length;
+    },
+  },
+});
+const scopedPage = await scopedService.read({ scope: "90", limit: "2", feedId: "feed-b", q: "Second" });
+assert.deepEqual(scopedListFilters.feedIds, ["feed-b"], "a selected feed becomes an exact archive repository predicate");
+assert.deepEqual(scopedCountFilters.feedIds, ["feed-b"], "archive counts use the identical selected-feed predicate");
+assert.equal(scopedPage.total, 1, "selected-feed archive count is scoped to its rows");
+assert.deepEqual(scopedPage.items.map(({ id }) => id), ["b"], "selected-feed archive returns only that feed");
+const groupedPage = await scopedService.read({ scope: "180", limit: "2", sourceGroup: "Banks", feedIds: "feed-a,feed-c" });
+assert.deepEqual(scopedListFilters.feedIds, ["feed-a", "feed-c"], "a source group is resolved to exact feed ids before archive lookup");
+assert.equal(groupedPage.total, 2, "source-group archive count is scoped identically to its list");
+assert.deepEqual(buildArticleWhere({ archiveFeedScope: true, feedIds: ["feed-a", "feed-c"] }).feedId, { in: ["feed-a", "feed-c"] }, "the repository turns a source group into an exact feed-id predicate");
+assert.deepEqual(buildArticleWhere({ archiveFeedScope: true, feedIds: [] }).id, { in: [] }, "an empty selected source group cannot silently become the general archive");
+
 let archiveFilters;
 const placeholderSafeService = createArchiveService({
   now: () => new Date("2026-11-25T12:00:00.000Z"),
@@ -35,6 +61,7 @@ const placeholderSafeService = createArchiveService({
 });
 await placeholderSafeService.read({ scope: "30", limit: "2" });
 assert.equal(archiveFilters.excludeArchiveLinkOnlyPlaceholders, true, "archive excludes only link-only DMV placeholder records, not DMV news generally");
+assert.equal(Object.hasOwn(archiveFilters, "feedIds"), false, "a no-source archive remains the general archive query");
 assert.ok(
   buildArticleWhere({ excludeArchiveLinkOnlyPlaceholders: true }).AND?.some((condition) =>
     condition.NOT?.AND?.some((entry) => entry.title?.endsWith === "DMV official site") &&
@@ -83,6 +110,40 @@ await assert.rejects(
   /does not match the requested archive scope or search query/,
   "a cursor cannot be reused for a different archive search"
 );
+const feedScoped = await service.read({ scope: "30", limit: "2", feedId: "feed-a" });
+await assert.rejects(
+  () => service.read({ scope: "30", feedId: "feed-b", cursor: feedScoped.nextCursor }),
+  /does not match the requested archive scope or search query/,
+  "a cursor cannot be reused for a different selected feed"
+);
+const groupScoped = await service.read({ scope: "30", limit: "2", sourceGroup: "Banks", feedIds: "feed-a,feed-c" });
+await assert.rejects(
+  () => service.read({ scope: "30", sourceGroup: "Government", feedIds: "feed-a,feed-c", cursor: groupScoped.nextCursor }),
+  /does not match the requested archive scope or search query/,
+  "a cursor cannot be reused for a differently selected source group"
+);
+const caseScoped = await service.read({ scope: "30", limit: "1", feedId: "FeedA" });
+await assert.rejects(
+  () => service.read({ scope: "30", limit: "1", feedId: "feeda", cursor: caseScoped.nextCursor }),
+  /does not match the requested archive scope or search query/,
+  "cursor source fingerprints preserve exact case-sensitive feed ids"
+);
+for (const query of [{ feedId: "" }, { feedId: "  " }, { sourceGroup: "Banks" }]) {
+  await assert.rejects(
+    () => service.read(query),
+    /source scope requires a non-empty feed id|source group scope requires feed ids/,
+    `invalid explicit archive scope ${JSON.stringify(query)} fails closed before querying`
+  );
+}
+let emptyScopeFilters;
+const emptyScopeService = createArchiveService({
+  repository: {
+    listArchivePage: async ({ filters }) => { emptyScopeFilters = filters; return []; },
+    countArchiveArticles: async () => 0,
+  },
+});
+await emptyScopeService.read({ feedIds: "" });
+assert.deepEqual(emptyScopeFilters.feedIds, [], "an explicit empty feedIds scope remains bounded empty rather than global");
 await assert.rejects(
   () => service.read({ scope: "30", q: "x".repeat(201) }),
   /search query must be 200 characters or fewer/,

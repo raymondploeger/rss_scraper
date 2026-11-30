@@ -21,7 +21,9 @@ export function buildArticleWhere(filters = {}) {
     where.topic = filters.topic;
   }
 
-  if (Array.isArray(filters.feedIds) && filters.feedIds.length) {
+  if (filters.archiveFeedScope && Array.isArray(filters.feedIds) && !filters.feedIds.length) {
+    where.id = { in: [] };
+  } else if (Array.isArray(filters.feedIds) && filters.feedIds.length) {
     where.feedId = {
       in: Array.from(new Set(filters.feedIds.map((feedId) => String(feedId || "").trim()).filter(Boolean))),
     };

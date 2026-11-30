@@ -48674,11 +48674,17 @@ function clearArticleViewFiltersForFavoritesMode() {
 
 function clearArticleViewFiltersForArchiveMode() {
   const archiveSearch = state.filters.search;
+  const archiveFeedId = state.filters.feedId;
+  const archiveSourceGroup = state.filters.sourceGroup;
+  const archiveTrackedSourcesAll = state.filters.trackedSourcesAll;
   clearArticleViewFiltersForFavoritesMode();
   state.filters.search = archiveSearch;
   if (elements.searchFilter) elements.searchFilter.value = archiveSearch;
-  state.filters.sourceGroup = "all";
-  state.filters.trackedSourcesAll = true;
+  state.filters.feedId = archiveFeedId;
+  state.filters.sourceGroup = archiveSourceGroup;
+  state.filters.trackedSourcesAll = archiveTrackedSourcesAll;
+  if (elements.feedFilter) elements.feedFilter.value = archiveFeedId;
+  renderFeedList();
   if (elements.feedPanelSearch) elements.feedPanelSearch.value = "";
   if (elements.feedVisibilityFilter) elements.feedVisibilityFilter.value = "all";
   syncFilterUx();
@@ -58023,7 +58029,18 @@ function isArchiveArticleLocallyVisible(article) {
 }
 
 async function renderArchiveMode() {
-  const mode = getArchiveModeState({ requested: state.filters.archiveMode, hasProfile: hasPersonalDashboardSelections(), favoritesOnly: state.filters.favoritesOnly, scope: state.filters.archiveScope, cursor: state.filters.archiveCursor, search: state.filters.search });
+  const selectedFeed = resolveFeedByIdentity(state.filters.feedId);
+  const selectedFeedIdentity = String(state.filters.feedId || "").trim();
+  if (selectedFeedIdentity && !selectedFeed) {
+    cancelPendingArchiveRequest();
+    const message = "The selected source is no longer available. Choose a source or return to all sources.";
+    if (typeof renderBackendArticleQueryFailure === "function") renderBackendArticleQueryFailure(message);
+    return false;
+  }
+  const archiveFeedId = String(selectedFeed?.id || "").trim();
+  const archiveSourceGroup = String(state.filters.sourceGroup || "all").trim() || "all";
+  const archiveFeedIds = archiveFeedId ? [] : getFeedIdsForSourceGroup(archiveSourceGroup);
+  const mode = getArchiveModeState({ requested: state.filters.archiveMode, hasProfile: hasPersonalDashboardSelections(), favoritesOnly: state.filters.favoritesOnly, scope: state.filters.archiveScope, cursor: state.filters.archiveCursor, search: state.filters.search, feedId: archiveFeedId, feedIds: archiveFeedIds, sourceGroup: archiveSourceGroup });
   if (!mode.active) return false;
   cancelPendingArchiveRequest();
   const requestId = ++runtime.archiveRequestId;
@@ -58034,9 +58051,14 @@ async function renderArchiveMode() {
   const params = new URLSearchParams({ scope: String(mode.scope), limit: "30" });
   if (mode.cursor) params.set("cursor", mode.cursor);
   if (mode.search) params.set("q", mode.search);
+  if (mode.feedId) params.set("feedId", mode.feedId);
+  if (mode.sourceGroup !== "all") {
+    params.set("sourceGroup", mode.sourceGroup);
+    params.set("feedIds", mode.feedIds.join(","));
+  }
   try {
     const response = await apiRequest(`/api/archive?${params.toString()}`, { signal: abortController.signal });
-    if (!shouldApplyArchiveResponse({ requestId, activeRequestId: runtime.archiveActiveRequestId, requested: state.filters.archiveMode, hasProfile: hasPersonalDashboardSelections(), favoritesOnly: state.filters.favoritesOnly, requestScope: mode.scope, requestCursor: mode.cursor, requestSearch: mode.search, scope: state.filters.archiveScope, cursor: state.filters.archiveCursor, search: state.filters.search })) return false;
+    if (!shouldApplyArchiveResponse({ requestId, activeRequestId: runtime.archiveActiveRequestId, requested: state.filters.archiveMode, hasProfile: hasPersonalDashboardSelections(), favoritesOnly: state.filters.favoritesOnly, requestScope: mode.scope, requestCursor: mode.cursor, requestSearch: mode.search, requestFeedId: mode.feedId, requestFeedIds: mode.feedIds, requestSourceGroup: mode.sourceGroup, scope: state.filters.archiveScope, cursor: state.filters.archiveCursor, search: state.filters.search, selectedFeedIdentity: state.filters.feedId, feedId: String(resolveFeedByIdentity(state.filters.feedId)?.id || ""), feedIds: state.filters.feedId ? [] : getFeedIdsForSourceGroup(state.filters.sourceGroup), sourceGroup: state.filters.sourceGroup })) return false;
     const items = (Array.isArray(response?.items) ? response.items : []).map(normalizeArchiveCard);
     const visibleItems = items.filter(isArchiveArticleLocallyVisible);
     elements.articlesGrid.classList.remove("is-grouped-feed-view");
@@ -58048,14 +58070,14 @@ async function renderArchiveMode() {
       pagination.innerHTML = `<div class="pagination-summary"><span class="pagination-range">Showing ${visibleItems.length} of ${Number(response?.total) || 0}</span><span class="pagination-status">Archive page</span></div><div class="pagination-actions"><button class="ghost-button pagination-button" type="button">Next</button></div>`;
       const next = pagination.querySelector("button"); next.disabled = !response?.nextCursor;
       next.onclick = () => {
-        if (!shouldApplyArchiveResponse({ requestId, activeRequestId: runtime.archiveActiveRequestId, requested: state.filters.archiveMode, hasProfile: hasPersonalDashboardSelections(), favoritesOnly: state.filters.favoritesOnly, requestScope: mode.scope, requestCursor: mode.cursor, requestSearch: mode.search, scope: state.filters.archiveScope, cursor: state.filters.archiveCursor, search: state.filters.search })) return;
+        if (!shouldApplyArchiveResponse({ requestId, activeRequestId: runtime.archiveActiveRequestId, requested: state.filters.archiveMode, hasProfile: hasPersonalDashboardSelections(), favoritesOnly: state.filters.favoritesOnly, requestScope: mode.scope, requestCursor: mode.cursor, requestSearch: mode.search, requestFeedId: mode.feedId, requestFeedIds: mode.feedIds, requestSourceGroup: mode.sourceGroup, scope: state.filters.archiveScope, cursor: state.filters.archiveCursor, search: state.filters.search, selectedFeedIdentity: state.filters.feedId, feedId: String(resolveFeedByIdentity(state.filters.feedId)?.id || ""), feedIds: state.filters.feedId ? [] : getFeedIdsForSourceGroup(state.filters.sourceGroup), sourceGroup: state.filters.sourceGroup })) return;
         state.filters.archiveCursor = getNextArchivePageState(mode, response.nextCursor).cursor;
         scheduleRenderArticles("archive-next-page", { mode: "frame" });
       };
     }
     return true;
   } catch (error) {
-    if (requestId !== runtime.archiveActiveRequestId) return false;
+    if (!shouldApplyArchiveResponse({ requestId, activeRequestId: runtime.archiveActiveRequestId, requested: state.filters.archiveMode, hasProfile: hasPersonalDashboardSelections(), favoritesOnly: state.filters.favoritesOnly, requestScope: mode.scope, requestCursor: mode.cursor, requestSearch: mode.search, requestFeedId: mode.feedId, requestFeedIds: mode.feedIds, requestSourceGroup: mode.sourceGroup, scope: state.filters.archiveScope, cursor: state.filters.archiveCursor, search: state.filters.search, selectedFeedIdentity: state.filters.feedId, feedId: String(resolveFeedByIdentity(state.filters.feedId)?.id || ""), feedIds: state.filters.feedId ? [] : getFeedIdsForSourceGroup(state.filters.sourceGroup), sourceGroup: state.filters.sourceGroup })) return false;
     throw error;
   } finally {
     if (requestId === runtime.archiveActiveRequestId) runtime.archiveAbortController = null;
@@ -63403,6 +63425,10 @@ function bindEvents() {
   }, 250);
 
   elements.searchFilter.addEventListener("input", (event) => {
+    if (state.filters.archiveMode && normalizeArchiveSearch(state.filters.search) !== normalizeArchiveSearch(event.target.value)) {
+      state.filters.archiveCursor = null;
+      cancelPendingArchiveRequest();
+    }
     debouncedSearchRender(event.target.value.trim());
   });
 
@@ -64101,6 +64127,7 @@ function bindEvents() {
   }
   if (elements.archiveScopeSelect) {
     elements.archiveScopeSelect.addEventListener("change", () => {
+      if (state.filters.archiveMode) cancelPendingArchiveRequest();
       state.filters.archiveScope = normalizeArchiveScope(elements.archiveScopeSelect.value); state.filters.archiveCursor = null;
       if (state.filters.archiveMode) scheduleRenderArticles("archive-scope", { mode: "frame" });
     });
@@ -64110,6 +64137,7 @@ function bindEvents() {
       if (hasPersonalDashboardSelections()) return;
       state.filters.archiveMode = !state.filters.archiveMode;
       state.filters.archiveCursor = null;
+      cancelPendingArchiveRequest();
       if (state.filters.archiveMode) clearArticleViewFiltersForArchiveMode();
       updateIntelligenceFeedHeader(null, state.filters.archiveMode);
       scheduleRenderArticles("archive-mode-toggle", { mode: "frame" });

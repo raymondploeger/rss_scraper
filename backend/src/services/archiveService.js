@@ -4,6 +4,7 @@ const ARCHIVE_SCOPES = new Set([30, 90, 180]);
 const DEFAULT_PAGE_SIZE = 30;
 const MAX_PAGE_SIZE = 50;
 const MAX_SEARCH_LENGTH = 200;
+const MAX_FEED_SCOPE_SIZE = 250;
 
 export class ArchiveRequestError extends Error {
   constructor(message) {
@@ -41,11 +42,46 @@ function getSearchFingerprint(search) {
   return createHash("sha256").update(search.toLocaleLowerCase("en-US")).digest("base64url");
 }
 
-function decodeCursor(value, scope, searchFingerprint) {
+function getSourceFingerprint(scopeKey) {
+  return createHash("sha256").update(scopeKey).digest("base64url");
+}
+
+function parseFeedIds(value) {
+  const entries = (Array.isArray(value) ? value : [value])
+    .flatMap((entry) => String(entry || "").split(","))
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  const feedIds = Array.from(new Set(entries)).sort();
+  if (feedIds.length > MAX_FEED_SCOPE_SIZE) {
+    throw new ArchiveRequestError(`Archive source scope must contain ${MAX_FEED_SCOPE_SIZE} feeds or fewer.`);
+  }
+  return feedIds;
+}
+
+function parseFeedScope(query) {
+  const hasFeedId = Object.prototype.hasOwnProperty.call(query, "feedId");
+  const feedId = String(query.feedId ?? "").trim();
+  const sourceGroup = String(query.sourceGroup || "").trim();
+  const hasFeedIds = Object.prototype.hasOwnProperty.call(query, "feedIds");
+  if (hasFeedId && !feedId) {
+    throw new ArchiveRequestError("Archive source scope requires a non-empty feed id.");
+  }
+  if (sourceGroup && sourceGroup !== "all" && !hasFeedIds) {
+    throw new ArchiveRequestError("Archive source group scope requires feed ids.");
+  }
+  const feedIds = feedId ? [feedId] : parseFeedIds(query.feedIds);
+  return {
+    feedIds,
+    hasScope: Boolean(feedId) || hasFeedIds,
+    scopeKey: JSON.stringify({ feedId, feedIds, sourceGroup }),
+  };
+}
+
+function decodeCursor(value, scope, searchFingerprint, sourceFingerprint) {
   if (!value) return null;
   try {
     const decoded = JSON.parse(Buffer.from(String(value), "base64url").toString("utf8"));
-    if (decoded?.v !== 2 || Number(decoded.scope) !== scope || decoded.search !== searchFingerprint || !decoded.pubDate || !decoded.id) {
+    if (decoded?.v !== 3 || Number(decoded.scope) !== scope || decoded.search !== searchFingerprint || decoded.source !== sourceFingerprint || !decoded.pubDate || !decoded.id) {
       throw new Error("invalid");
     }
     const pubDate = new Date(decoded.pubDate);
@@ -56,8 +92,8 @@ function decodeCursor(value, scope, searchFingerprint) {
   }
 }
 
-function encodeCursor({ scope, searchFingerprint, article }) {
-  return Buffer.from(JSON.stringify({ v: 2, scope, search: searchFingerprint, pubDate: new Date(article.pubDate).toISOString(), id: String(article.id) })).toString("base64url");
+function encodeCursor({ scope, searchFingerprint, sourceFingerprint, article }) {
+  return Buffer.from(JSON.stringify({ v: 3, scope, search: searchFingerprint, source: sourceFingerprint, pubDate: new Date(article.pubDate).toISOString(), id: String(article.id) })).toString("base64url");
 }
 
 function toCompactArchiveCard(article) {
@@ -74,14 +110,20 @@ function toCompactArchiveCard(article) {
   };
 }
 
-export function createArchiveService({ repository, now = () => new Date() }) {
+export function createArchiveService({ repository, now = () => new Date(), resolveFeedScope = async (scope) => scope.feedIds }) {
   return {
     async read(query = {}) {
       const scope = parseScope(query.scope);
       const limit = parseLimit(query.limit);
       const search = parseSearch(query.q);
       const searchFingerprint = getSearchFingerprint(search);
-      const cursor = decodeCursor(query.cursor, scope, searchFingerprint);
+      const requestedFeedScope = parseFeedScope(query);
+      const feedIds = await resolveFeedScope(requestedFeedScope);
+      if (!Array.isArray(feedIds)) {
+        throw new ArchiveRequestError("Archive source scope is invalid.");
+      }
+      const sourceFingerprint = getSourceFingerprint(requestedFeedScope.scopeKey);
+      const cursor = decodeCursor(query.cursor, scope, searchFingerprint, sourceFingerprint);
       const cutoff = new Date(now().getTime() - scope * 24 * 60 * 60 * 1000);
       const filters = {
         since: cutoff,
@@ -89,6 +131,7 @@ export function createArchiveService({ repository, now = () => new Date() }) {
         excludeArchiveLinkOnlyPlaceholders: true,
         excludeRetiredGenericAggregateFeeds: true,
         archiveSearch: search,
+        ...(requestedFeedScope.hasScope ? { feedIds: feedIds.map(String), archiveFeedScope: true } : {}),
       };
       const [items, total] = await Promise.all([
         repository.listArchivePage({ filters, cursor, limit: limit + 1 }),
@@ -101,7 +144,7 @@ export function createArchiveService({ repository, now = () => new Date() }) {
         limit,
         total: Number(total) || 0,
         items: cards,
-        nextCursor: items.length > limit ? encodeCursor({ scope, searchFingerprint, article: pageItems[pageItems.length - 1] }) : null,
+        nextCursor: items.length > limit ? encodeCursor({ scope, searchFingerprint, sourceFingerprint, article: pageItems[pageItems.length - 1] }) : null,
       };
     },
   };

@@ -206,6 +206,7 @@ const awaitableArchiveDependencies = {
   getProfileHistoryLookbackDays: () => 30,
   getAvailableArticleHistoryScopes: () => ["7", "30", "recent", "extended"],
   resolveFeedByIdentity: () => null,
+  getFeedIdsForSourceGroup: () => [],
 };
 
 async function verifyActualDashboardToggle(toggleName, outcome) {
@@ -248,6 +249,82 @@ async function verifyActualDashboardToggle(toggleName, outcome) {
 for (const toggleName of ["dmvToggleButton", "canadaToggleButton"]) {
   for (const outcome of ["success", "failure", "pagination"]) {
     await verifyActualDashboardToggle(toggleName, outcome);
+  }
+}
+
+// Exercise the production renderer with deferred I/O: only the request which
+// still owns the full archive state may surface its failure.
+{
+  const context = setupActualDashboardToggleHarness();
+  const request = deferred();
+  context.apiRequest = () => request.promise;
+  context.renderArticles();
+  context.state.filters.search = "new search";
+  context.elements.articlesGrid.items = ["NEW_SEARCH_LOADING"];
+  request.reject(new Error("STALE_SEARCH_FAILURE"));
+  await new Promise(setImmediate);
+  assert.deepEqual(context.elements.articlesGrid.items, ["NEW_SEARCH_LOADING"], "a deferred archive failure after search changes cannot render an error");
+}
+
+{
+  const context = setupActualDashboardToggleHarness();
+  const request = deferred();
+  context.apiRequest = () => request.promise;
+  context.renderArticles();
+  context.state.filters.archiveMode = false;
+  context.elements.articlesGrid.items = ["RECENT_LOADING"];
+  request.reject(new Error("RETURN_TO_RECENT_FAILURE"));
+  await new Promise(setImmediate);
+  assert.deepEqual(context.elements.articlesGrid.items, ["RECENT_LOADING"], "a deferred archive failure after Return to recent cannot render an error");
+}
+
+{
+  const context = setupActualDashboardToggleHarness();
+  context.apiRequest = async () => { throw new Error("CURRENT_ARCHIVE_FAILURE"); };
+  context.renderArticles();
+  await new Promise(setImmediate);
+  assert.deepEqual(context.elements.articlesGrid.items, ["ERROR", "CURRENT_ARCHIVE_FAILURE"], "the current archive request failure remains visible");
+}
+
+{
+  const context = setupActualDashboardToggleHarness();
+  let requests = 0;
+  context.state.filters.feedId = "missing-source";
+  context.apiRequest = async () => { requests += 1; return { items: [] }; };
+  context.renderArticles();
+  assert.equal(requests, 0, "a missing selected archive source fails before any archive request can become all-source");
+  assert.deepEqual(context.elements.articlesGrid.items, ["ERROR", "The selected source is no longer available. Choose a source or return to all sources."], "a missing selected archive source shows an actionable current error");
+}
+
+// A selected source can disappear between an all-source archive request and
+// the next render. The invalid-source error must take ownership immediately:
+// old successes, failures, and an already-rendered Next button cannot reclaim
+// the grid or archive cursor, whether the source changes before or after the
+// replacement render.
+for (const timing of ["before", "after"]) {
+  for (const outcome of ["success", "failure", "next"]) {
+    const context = setupActualDashboardToggleHarness();
+    const request = deferred();
+    context.apiRequest = () => request.promise;
+    context.renderArticles();
+    let staleNext;
+    if (outcome === "next") {
+      request.resolve({ total: 99, items: [{ id: "OLD_ALL_SOURCE" }], nextCursor: "old-all-source-next" });
+      await new Promise(setImmediate);
+      staleNext = context.elements.paginationControls.button.onclick;
+    }
+    context.state.filters.feedId = "missing-source";
+    if (timing === "before") context.renderArticles();
+    if (outcome === "success") request.resolve({ total: 99, items: [{ id: "OLD_ALL_SOURCE" }], nextCursor: "old-all-source-next" });
+    if (outcome === "failure") request.reject(new Error("OLD_ALL_SOURCE_FAILURE"));
+    if (timing === "after") context.renderArticles();
+    const expectedError = ["ERROR", "The selected source is no longer available. Choose a source or return to all sources."];
+    assert.deepEqual(context.elements.articlesGrid.items, expectedError, `missing source keeps its actionable error when replacement render is ${timing}`);
+    staleNext?.();
+    await new Promise(setImmediate);
+    assert.deepEqual(context.elements.articlesGrid.items, expectedError, `missing source rejects old all-source ${outcome} when replacement render is ${timing}`);
+    assert.equal(context.state.filters.archiveCursor, null, `missing source rejects stale Next when replacement render is ${timing}`);
+    assert.equal(context.scheduled, undefined, `missing source does not schedule a stale archive Next when replacement render is ${timing}`);
   }
 }
 
