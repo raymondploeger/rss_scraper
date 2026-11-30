@@ -33,7 +33,7 @@ assert.match(
 );
 assert.match(
   appSource,
-  /getProfileHistoryDateRanges\(normalizeArticleHistoryScopeForUi\(state\.filters\.periodScope\)\)/,
+  /applyUnprofiledSelectedFeedPeriod\(params, \{[\s\S]*?periodScope: state\.filters\.periodScope/,
   "Generic 7/30 selections must still produce the existing from-query date range."
 );
 

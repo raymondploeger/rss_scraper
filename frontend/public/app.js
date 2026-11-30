@@ -29,6 +29,15 @@ import {
   normalizeProfileHistoryScope,
 } from "./profile-history-scope.js";
 import {
+  applyUnprofiledSelectedFeedPeriod,
+  getUnprofiledSelectedFeedPeriodCacheKeyPart,
+  handleSelectedFeedFullPoolRequestFailure,
+  isArticleInUnprofiledSelectedFeedPeriod,
+  runSelectedFeedFullPoolRequest,
+  shouldStartSelectedFeedFullPoolRequest,
+  shouldApplySelectedFeedPeriodResponse,
+} from "./selected-feed-period.js";
+import {
   GENERAL_PROFILE_MODES,
   IDENTITY_AUTHORITY_MODES,
   getProfileModePolicy,
@@ -29001,6 +29010,7 @@ function setArticlePeriodScope(scope) {
   const normalizedScope = normalizeArticleHistoryScopeForUi(scope);
   if (state.filters.periodScope === normalizedScope) return;
   cancelPendingBackendArticleQuery();
+  cancelPendingSelectedFeedFullPoolRequest();
   state.filters.periodScope = normalizedScope;
   ensurePaginationState();
   state.pagination.page = 1;
@@ -53487,6 +53497,17 @@ function articleMatchesFilters(article, options = {}) {
     return finishFilterTiming(false, "date");
   }
 
+  if (
+    state.filters.feedId &&
+    !isArticleInUnprofiledSelectedFeedPeriod(article, {
+      hasProfile: hasPersonalDashboardSelections(),
+      explicitDate: state.filters.date,
+      periodScope: state.filters.periodScope,
+    })
+  ) {
+    return finishFilterTiming(false, "period_scope");
+  }
+
   if (state.filters.search) {
     measureFilterSegment("searchText", () => getArticleSearchText(article));
 
@@ -58029,10 +58050,6 @@ async function renderArchiveMode() {
 
 function shouldUseBackendArticleQuery() {
   const queryContext = getActiveArticleQueryContext();
-  const plainSourceOnlyFeedView = queryContext.sourceOnly &&
-    queryContext.hasSelectedFeed &&
-    !queryContext.hasProfile &&
-    !queryContext.hasAdvancedArticleFilter;
 
   return Boolean(
     !state.filters.favoritesOnly &&
@@ -58040,7 +58057,6 @@ function shouldUseBackendArticleQuery() {
     !state.filters.dmvFeedId &&
     !state.filters.canadaDmvFeedPath &&
     !state.filters.canadaDmvAll &&
-    !plainSourceOnlyFeedView &&
     (
       queryContext.hasProfile ||
       state.filters.feedId ||
@@ -58140,8 +58156,9 @@ function applyBackendArticleQueryBaseParams(options = {}) {
       params.set("to", options.profileDateRange.to);
     }
   } else if (!hasPersonalDashboardSelections()) {
-    const genericRange = getProfileHistoryDateRanges(normalizeArticleHistoryScopeForUi(state.filters.periodScope))[0];
-    if (genericRange?.from) params.set("from", genericRange.from);
+    applyUnprofiledSelectedFeedPeriod(params, {
+      periodScope: state.filters.periodScope,
+    });
   }
 
   return params;
@@ -58173,6 +58190,11 @@ function getSelectedFeedFullPoolKey(feedIdentity) {
   return [
     `revision:${runtime.articleDataRevision}`,
     `selected-feed-full-pool:${String(feedIdentity || "").trim()}`,
+    `period:${getUnprofiledSelectedFeedPeriodCacheKeyPart({
+      hasProfile: hasPersonalDashboardSelections(),
+      explicitDate: state.filters.date,
+      periodScope: state.filters.periodScope,
+    })}`,
   ].join("|");
 }
 
@@ -58188,6 +58210,12 @@ function getSelectedFeedFullPoolQueryParams(feedIdentity) {
   } else if (feedIdentity) {
     params.set("feed", feedIdentity);
   }
+
+  applyUnprofiledSelectedFeedPeriod(params, {
+    hasProfile: hasPersonalDashboardSelections(),
+    explicitDate: state.filters.date,
+    periodScope: state.filters.periodScope,
+  });
 
   return params;
 }
@@ -58251,45 +58279,53 @@ async function ensureSelectedFeedFullPoolData(feedIdentity) {
   if (runtime.selectedFeedFullPoolCache.has(queryKey)) {
     return runtime.selectedFeedFullPoolCache.get(queryKey);
   }
-  if (runtime.selectedFeedFullPoolLoadingKeys.has(queryKey)) {
+  if (!shouldStartSelectedFeedFullPoolRequest({
+    loadingKeys: runtime.selectedFeedFullPoolLoadingKeys,
+    queryKey,
+  })) {
     return null;
   }
 
   const requestId = ++runtime.selectedFeedFullPoolRequestId;
   runtime.selectedFeedFullPoolActiveRequestId = requestId;
-  runtime.selectedFeedFullPoolLoadingKeys.add(queryKey);
-  renderSkeletons();
-  if (elements.resultsCount) {
-    elements.resultsCount.textContent = "Loading articles...";
-  }
+  const loadingKeys = runtime.selectedFeedFullPoolLoadingKeys;
+  return runSelectedFeedFullPoolRequest({
+    loadingKeys,
+    queryKey,
+    requestId,
+    load: async () => {
+      renderSkeletons();
+      if (elements.resultsCount) {
+        elements.resultsCount.textContent = "Loading articles...";
+      }
+      const params = getSelectedFeedFullPoolQueryParams(feedIdentity);
+      const response = await apiRequest(`/api/articles?${params.toString()}`);
+      if (!shouldApplySelectedFeedPeriodResponse({
+        requestId,
+        activeRequestId: runtime.selectedFeedFullPoolActiveRequestId,
+      })) {
+        return null;
+      }
 
-  try {
-    const params = getSelectedFeedFullPoolQueryParams(feedIdentity);
-    const response = await apiRequest(`/api/articles?${params.toString()}`);
-    if (requestId !== runtime.selectedFeedFullPoolActiveRequestId) {
-      return null;
-    }
-
-    const totalCount = Number(response?.pagination?.total || response?.totalCount || 0);
-    const items = Array.isArray(response?.items) ? response.items : Array.isArray(response?.articles) ? response.articles : [];
-    const payload = {
-      queryKey,
-      feedIdentity,
-      backendRequests: [Object.fromEntries(params.entries())],
-      totalCount,
-      articles: totalCount <= MAX_ARTICLES_IN_MEMORY
-        ? items.map(normalizeLoadedArticle)
-        : [],
-      complete: totalCount <= MAX_ARTICLES_IN_MEMORY,
-      fallbackReason: totalCount > MAX_ARTICLES_IN_MEMORY
-        ? `feed too large (${totalCount} articles), fallback to legacy`
-        : "",
-    };
-    runtime.selectedFeedFullPoolCache.set(queryKey, payload);
-    return payload;
-  } finally {
-    runtime.selectedFeedFullPoolLoadingKeys.delete(queryKey);
-  }
+      const totalCount = Number(response?.pagination?.total || response?.totalCount || 0);
+      const items = Array.isArray(response?.items) ? response.items : Array.isArray(response?.articles) ? response.articles : [];
+      const payload = {
+        queryKey,
+        feedIdentity,
+        backendRequests: [Object.fromEntries(params.entries())],
+        totalCount,
+        articles: totalCount <= MAX_ARTICLES_IN_MEMORY
+          ? items.map(normalizeLoadedArticle)
+          : [],
+        complete: totalCount <= MAX_ARTICLES_IN_MEMORY,
+        fallbackReason: totalCount > MAX_ARTICLES_IN_MEMORY
+          ? `feed too large (${totalCount} articles), fallback to legacy`
+          : "",
+      };
+      runtime.selectedFeedFullPoolCache.set(queryKey, payload);
+      return payload;
+    },
+  });
 }
 
 function buildPersonalDashboardBackendQueryParamsList() {
@@ -58412,6 +58448,10 @@ function cancelPendingBackendArticleQuery() {
   runtime.backendArticleQueryAbortController = null;
   runtime.backendArticleQueryLoading = false;
   runtime.backendArticleQueryLoadingKey = "";
+}
+
+function cancelPendingSelectedFeedFullPoolRequest() {
+  runtime.selectedFeedFullPoolActiveRequestId = ++runtime.selectedFeedFullPoolRequestId;
 }
 
 function refreshProgressiveBackendQueryPayload(payload) {
@@ -62152,8 +62192,14 @@ function renderArticles() {
             }
           })
           .catch((error) => {
-            runtime.selectedFeedFullPoolLoadingKeys.delete(getSelectedFeedFullPoolKey(activeFeedId));
-            elements.resultsCount.textContent = error?.message || "Failed to load selected feed articles.";
+            handleSelectedFeedFullPoolRequestFailure({
+              requestId: error?.selectedFeedFullPoolRequestId,
+              activeRequestId: runtime.selectedFeedFullPoolActiveRequestId,
+              error,
+              onCurrentRequestError: (currentError) => {
+                elements.resultsCount.textContent = currentError?.message || "Failed to load selected feed articles.";
+              },
+            });
           });
       } else {
         const backendQueryKey = getBackendArticleQueryKey();
