@@ -57331,10 +57331,12 @@ function updateIntelligenceFeedHeader(articleCount = null, forceLoading = false)
     : `Loading a fast, filtered overview of the selected ${profileLookbackDays} days — not the full archive...`;
   if (archiveMode.active) {
     eyebrow = "Archive";
-    title = `${archiveMode.scope}-day archive`;
-    const archiveDescription = archiveMode.search
-      ? `complete ${archiveMode.scope}-day archive matching “${archiveMode.search}”`
-      : `complete ${archiveMode.scope}-day archive`;
+    title = `${archiveMode.scope}-day archive${hasSource ? ` · ${sourceLabel}` : ""}`;
+    const archiveDescription = [
+      `complete ${archiveMode.scope}-day archive`,
+      hasSource ? `from ${sourceLabel}` : "",
+      archiveMode.search ? `matching “${archiveMode.search}”` : "",
+    ].filter(Boolean).join(" ");
     summary = hasCount
       ? `${countLabel} in the ${archiveDescription}.`
       : `Loading the ${archiveDescription}...`;
@@ -57356,7 +57358,7 @@ function updateIntelligenceFeedHeader(articleCount = null, forceLoading = false)
     summary = hasCount
       ? `${countLabel} matched your profile across all sources from ${profileTimeframeLabel}`
       : `Loading articles matched to your profile across all sources from ${profileTimeframeLabel}...`;
-  } else if (hasSource) {
+  } else if (hasSource && !archiveMode.active) {
     eyebrow = "Tracked Source Feed";
     title = sourceLabel;
     summary = hasCount

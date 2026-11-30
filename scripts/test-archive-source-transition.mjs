@@ -182,6 +182,7 @@ function setupActualDashboardToggleHarness() {
     appendIntelligenceContextChip: no, getIntelligenceFeedModeLabel: () => "",
     scheduleRenderArticles: (reason) => { context.scheduled = reason; },
   };
+  context.resolveFeedByIdentity = (feedId) => state.feeds.find((feed) => feed.id === feedId) || null;
   vm.createContext(context);
   for (const name of ["cancelPendingArchiveRequest", "exitArchiveForSelectedSource", "renderArchiveMode", "updateIntelligenceFeedHeader", "renderArticles"]) {
     vm.runInContext(extractAppFunction(name), context);
@@ -208,6 +209,42 @@ const awaitableArchiveDependencies = {
   resolveFeedByIdentity: () => null,
   getFeedIdsForSourceGroup: () => [],
 };
+
+// The archive heading must remain authoritative while a selected source or
+// source group narrows the archive. These assertions execute the actual
+// production function in a small DOM/state harness.
+{
+  const context = setupActualDashboardToggleHarness();
+  context.state.feeds = [{ id: "canadian-bank-note-news", name: "Canadian Bank Note News" }];
+  context.state.filters.feedId = "canadian-bank-note-news";
+  context.state.filters.archiveScope = 90;
+  context.updateIntelligenceFeedHeader(15);
+  assert.equal(context.elements.intelligenceFeedEyebrow.textContent, "Archive", "a selected CBN source keeps the archive eyebrow");
+  assert.equal(context.elements.intelligenceFeedTitle.textContent, "90-day archive · Canadian Bank Note News", "a selected CBN source keeps its 90-day archive heading");
+  assert.equal(context.elements.intelligenceFeedSummary.textContent, "15 articles in the complete 90-day archive from Canadian Bank Note News.", "a selected CBN source describes the full 90-day archive");
+
+  context.state.filters.archiveScope = 180;
+  context.state.filters.search = "polymer";
+  context.updateIntelligenceFeedHeader(15);
+  assert.equal(context.elements.intelligenceFeedTitle.textContent, "180-day archive · Canadian Bank Note News", "a selected CBN source keeps its 180-day archive heading");
+  assert.equal(context.elements.intelligenceFeedSummary.textContent, "15 articles in the complete 180-day archive from Canadian Bank Note News matching “polymer”.", "a selected CBN source retains archive search context");
+
+  context.state.filters.feedId = "";
+  context.state.filters.sourceGroup = "Canadian currency";
+  context.updateIntelligenceFeedHeader(15);
+  assert.equal(context.elements.intelligenceFeedTitle.textContent, "180-day archive · Canadian currency", "a selected source group keeps its archive heading");
+  assert.equal(context.elements.intelligenceFeedSummary.textContent, "15 articles in the complete 180-day archive from Canadian currency matching “polymer”.", "a selected source group retains archive search context");
+
+  context.state.filters.archiveMode = false;
+  context.state.filters.archiveScope = 30;
+  context.state.filters.sourceGroup = "all";
+  context.state.filters.feedId = "canadian-bank-note-news";
+  context.state.filters.search = "";
+  context.updateIntelligenceFeedHeader(15);
+  assert.equal(context.elements.intelligenceFeedEyebrow.textContent, "Tracked Source Feed", "Return restores the ordinary source eyebrow");
+  assert.equal(context.elements.intelligenceFeedTitle.textContent, "Canadian Bank Note News", "Return restores the ordinary source heading");
+  assert.equal(context.elements.intelligenceFeedSummary.textContent, "15 articles in a fast, filtered overview of the selected 30 days from selected sources — not the full archive", "Return restores the ordinary recent source description");
+}
 
 async function verifyActualDashboardToggle(toggleName, outcome) {
   const context = setupActualDashboardToggleHarness();

@@ -27,7 +27,7 @@ assert.match(appSource, /params\.set\("feedId", mode\.feedId\)/, "archive sends 
 assert.match(appSource, /params\.set\("feedIds", mode\.feedIds\.join\(","\)\)/, "archive sends exact source-group feed ids to its dedicated server-side route");
 assert.match(appSource, /params\.set\("q", mode\.search\)/, "archive sends the normalized search to its dedicated server-side route");
 assert.match(appSource, /state\.filters\.archiveCursor = null;[\s\S]{0,120}scheduleRenderArticles\("search-filter"/, "changing the active archive search resets its cursor before fetching");
-assert.match(appSource, /complete \$\{archiveMode\.scope\}-day archive matching “\$\{archiveMode\.search\}”/, "archive header describes an active server-side search");
+assert.match(appSource, /archiveMode\.search \? `matching “\$\{archiveMode\.search\}”`/, "archive header includes an active server-side search alongside its period and source");
 assert.doesNotMatch(appSource, /Search is not available in Archive Phase 1/, "archive no longer claims that search is unavailable");
 assert.match(appSource, /visibleItems\.map\(\(article\) => renderArticleCard\(article\)\)/, "Archive uses the normal card renderer and its save/read/noise controls");
 assert.match(appSource, /cancelPendingArchiveRequest\(\)[\s\S]{0,250}AbortController/, "Archive fetches use abortable request lifecycle state");
