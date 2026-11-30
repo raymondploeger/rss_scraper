@@ -19,6 +19,7 @@ import { getPersistentProfileCacheSelection, getProfileCachePageUrl, shouldFallb
 import { createProfileCachePaginationControl, shouldPreserveProfileCachePagination } from "./profile-cache-pagination-ui.js";
 import { filterProfileCachePageForLocalFeedback } from "./profile-cache-local-feedback.js";
 import { getArchiveModeState, getNextArchivePageState, normalizeArchiveScope, normalizeArchiveSearch, shouldApplyArchiveResponse } from "./archive-mode.js";
+import { exitArchiveForSourceSelection, shouldShowArticlePeriodControl } from "./archive-source-transition.js";
 import { normalizeArchiveCard } from "./archive-card.js";
 import {
   PROFILE_DEFAULT_LOOKBACK_DAYS,
@@ -29018,6 +29019,10 @@ function setArticlePeriodScope(scope) {
   scheduleRenderArticles("article-period-scope", { mode: "frame" });
 }
 
+function exitArchiveForSelectedSource() {
+  return exitArchiveForSourceSelection(state.filters, { cancelPendingArchiveRequest });
+}
+
 function isSourceOnlyFeedViewActive() {
   return Boolean(state.filters?.sourceOnly && state.filters?.feedId);
 }
@@ -48867,6 +48872,7 @@ function applyAnalyticsFeedFilter({ feedId, todayOnly = false }) {
   }
 
   clearExactArticleFilter();
+  exitArchiveForSelectedSource();
   state.filters.search = "";
   state.filters.topic = "";
   state.filters.tag = "";
@@ -48916,6 +48922,7 @@ function applySourceListFeedFilter(feedId) {
   }
 
   clearExactArticleFilter();
+  exitArchiveForSelectedSource();
   state.filters.feedId = getUniqueFeedIdentity(selectedFeed);
   state.filters.sourceOnly = true;
   state.filters.dmvFeedId = "";
@@ -57358,8 +57365,15 @@ function updateIntelligenceFeedHeader(articleCount = null, forceLoading = false)
   }
   if (elements.profileHistoryControl && elements.profileHistoryLabel && elements.profileHistoryToggle) {
     elements.profileHistoryControl.hidden = state.filters.favoritesOnly;
+    const showArticlePeriodControl = shouldShowArticlePeriodControl({
+      archiveMode: archiveMode.active,
+      hasProfile,
+      favoritesOnly: state.filters.favoritesOnly,
+    });
     elements.profileHistoryLabel.textContent = `Showing the last ${profileLookbackDays} days`;
+    elements.profileHistoryLabel.hidden = !showArticlePeriodControl;
     if (elements.profileHistorySelect) {
+      elements.profileHistorySelect.hidden = !showArticlePeriodControl;
       const availableScopes = new Set(getAvailableArticleHistoryScopes({ hasActiveProfile: hasProfile }));
       Array.from(elements.profileHistorySelect.options).forEach((option) => {
         option.hidden = !availableScopes.has(option.value);
@@ -63755,6 +63769,7 @@ function bindEvents() {
 
   elements.feedFilter.addEventListener("change", (event) => {
     clearExactArticleFilter();
+    exitArchiveForSelectedSource();
     const rawValue = String(event.target.value || "").trim();
     const resolvedFeed = resolveFeedForDiagnostics(rawValue);
     state.filters.feedId = resolvedFeed ? getUniqueFeedIdentity(resolvedFeed) : rawValue;
@@ -63782,6 +63797,7 @@ function bindEvents() {
   if (elements.dmvFeedFilter) {
     elements.dmvFeedFilter.addEventListener("change", (event) => {
       clearExactArticleFilter();
+      exitArchiveForSelectedSource();
       state.filters.dmvFeedId = event.target.value;
       state.filters.feedId = "";
       state.filters.sourceOnly = false;
@@ -63802,6 +63818,7 @@ function bindEvents() {
   if (elements.canadaDmvFilter) {
     elements.canadaDmvFilter.addEventListener("change", (event) => {
       clearExactArticleFilter();
+      exitArchiveForSelectedSource();
       state.filters.canadaDmvFeedPath = event.target.value;
       state.filters.canadaDmvAll = event.target.value === "";
       state.filters.feedId = "";
@@ -64328,6 +64345,7 @@ function bindEvents() {
   if (elements.dmvToggleButton) {
     elements.dmvToggleButton.addEventListener("click", () => {
       clearExactArticleFilter();
+      exitArchiveForSelectedSource();
       state.dashboardMode = state.dashboardMode === "usa" ? "normal" : "usa";
       state.filters.feedId = "";
       state.filters.sourceOnly = false;
@@ -64351,6 +64369,7 @@ function bindEvents() {
   if (elements.canadaToggleButton) {
     elements.canadaToggleButton.addEventListener("click", () => {
       clearExactArticleFilter();
+      exitArchiveForSelectedSource();
       state.dashboardMode = state.dashboardMode === "canada" ? "normal" : "canada";
       state.filters.feedId = "";
       state.filters.sourceOnly = false;
@@ -64407,6 +64426,7 @@ function bindEvents() {
       }
 
       state.filters.sourceGroup = button.dataset.sourceGroup || "all";
+      exitArchiveForSelectedSource();
       state.filters.trackedSourcesAll = state.filters.sourceGroup === "all";
       state.pagination.page = 1;
       if (state.filters.trackedSourcesAll) {
