@@ -1,0 +1,46 @@
+{
+  "version": "cbn-historical-cleanup-proposal-v1",
+  "mode": "preparation-only",
+  "mutation": "none",
+  "deletionApproval": "none",
+  "feed": {
+    "name": "Canadian Bank Note News",
+    "rssUrl": "https://www.cbnco.com/news/"
+  },
+  "entries": [
+    {
+      "id": "833ce00d828d2e1fd3339846a4fb27cc860c207526d57c0cecfee50acab9530a",
+      "title": "Recent News – CBN",
+      "link": "https://www.cbnco.com/news/",
+      "reason": "manual_reviewed_navigation_recent_news",
+      "contentFingerprint": "f7c875debef8ee217a4817d0fdacb9072ef3106dc8e50eea9093d4d7f94fa42f",
+      "relations": {
+        "wishlistMatches": 0,
+        "noiseFeedback": 0
+      }
+    },
+    {
+      "id": "d0f7f2abf04f0d1ed71f64f7845446b0f46f5ce69879597315669f2ffe8438b2",
+      "title": "Meet The Team – CBN",
+      "link": "https://www.cbnco.com/meet-the-team/",
+      "reason": "manual_reviewed_team_navigation",
+      "contentFingerprint": "04979cf6efd30c8606d615c53cdff8e3b95d6eda83777866ed2e23204c93018a",
+      "relations": {
+        "wishlistMatches": 0,
+        "noiseFeedback": 0
+      }
+    },
+    {
+      "id": "d926926727f604a14e132b5b8e544590720039ac84ff3c1d13c52e3c4dd80ba4",
+      "title": "CBN – We solve problems that our customers care about",
+      "link": "https://www.cbnco.com/#media-center",
+      "reason": "manual_reviewed_home_media_center_navigation",
+      "contentFingerprint": "789d685848ccc4584a54ab9d7ed3e181943450fe8428b097b807e9a7156256a7",
+      "relations": {
+        "wishlistMatches": 0,
+        "noiseFeedback": 0
+      }
+    }
+  ],
+  "digest": "a3c9fb00d3d9b26dc6c1e792567fb1a41aee2de8fae9ea1fdad5ba8bcf4d3fe8"
+}

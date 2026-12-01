@@ -1,0 +1,202 @@
+{
+  "version": "cbn-historical-review-v1",
+  "mode": "preparation-only",
+  "mutation": "none",
+  "deletionApproval": "none",
+  "feed": {
+    "name": "Canadian Bank Note News",
+    "rssUrl": "https://www.cbnco.com/news/"
+  },
+  "snapshot": {
+    "total": 15,
+    "categoryTotal": 15,
+    "uniqueMembership": 15
+  },
+  "counts": {
+    "propose_manual_review_noise": 3,
+    "relevant_or_uncertain": 12
+  },
+  "proposalDigest": "a3c9fb00d3d9b26dc6c1e792567fb1a41aee2de8fae9ea1fdad5ba8bcf4d3fe8",
+  "records": [
+    {
+      "id": "166411885847d6f99882705494d04b6fa2a6de85aeb3c931b646bd2f1b7bdc54",
+      "category": "relevant_or_uncertain",
+      "title": "Border Security – CBN",
+      "link": "https://www.cbnco.com/solutions-technology/border-security/",
+      "reason": "preserve_relevant_or_uncertain",
+      "contentFingerprint": "adbc4ea9a608a2cc8638c412b07a7d389822bf96593b9b56eeb7988d4ba5022a",
+      "relations": {
+        "wishlistMatches": 0,
+        "noiseFeedback": 0
+      }
+    },
+    {
+      "id": "3c9aa28eec97bc129bb5f80c24877fa4ef0c8d2556d700ef44042853bd0ddeee",
+      "category": "relevant_or_uncertain",
+      "title": "Currency – CBN",
+      "link": "https://www.cbnco.com/solutions-technology/currency/",
+      "reason": "preserve_relevant_or_uncertain",
+      "contentFingerprint": "6fc9984ed468b682939e35b8f3fb5020f0830796aa2c96d76a8138f1c3f32188",
+      "relations": {
+        "wishlistMatches": 0,
+        "noiseFeedback": 0
+      }
+    },
+    {
+      "id": "7412ead1d053ccbf351c84bab281be650fd967acb0a9605c97a08174c67e2891",
+      "category": "relevant_or_uncertain",
+      "title": "Lottery & Gaming – CBN",
+      "link": "https://www.cbnco.com/solutions-technology/lottery-gaming/",
+      "reason": "preserve_relevant_or_uncertain",
+      "contentFingerprint": "6e7c2c4a753454c1a38edfa3e542387234a11d84091d2e5663cd63bd8bced06e",
+      "relations": {
+        "wishlistMatches": 0,
+        "noiseFeedback": 0
+      }
+    },
+    {
+      "id": "7fdf88f30a6c915f83164050caf2e7730917857b8613fdb40f583341755e210b",
+      "category": "relevant_or_uncertain",
+      "title": "Charitable Gaming – CBN",
+      "link": "https://www.cbnco.com/solutions-technology/lottery-gaming/charitable-gaming/",
+      "reason": "preserve_relevant_or_uncertain",
+      "contentFingerprint": "50f5f84e528b42dfdd5ea0c0388b70786304eb391efe0772ed32062719370d0a",
+      "relations": {
+        "wishlistMatches": 0,
+        "noiseFeedback": 0
+      }
+    },
+    {
+      "id": "833ce00d828d2e1fd3339846a4fb27cc860c207526d57c0cecfee50acab9530a",
+      "category": "propose_manual_review_noise",
+      "title": "Recent News – CBN",
+      "link": "https://www.cbnco.com/news/",
+      "reason": "manual_reviewed_navigation_recent_news",
+      "contentFingerprint": "f7c875debef8ee217a4817d0fdacb9072ef3106dc8e50eea9093d4d7f94fa42f",
+      "relations": {
+        "wishlistMatches": 0,
+        "noiseFeedback": 0
+      }
+    },
+    {
+      "id": "91df17e2a64aa1906a89aba2f001e675b1da697e88c596d824122f78121df51e",
+      "category": "relevant_or_uncertain",
+      "title": "Excise Control – CBN",
+      "link": "https://www.cbnco.com/solutions-technology/excise-control/",
+      "reason": "preserve_relevant_or_uncertain",
+      "contentFingerprint": "af9524eec3a327ade804405f3fe53d31de7bad83faeb2abc6ab6bcbf6d933085",
+      "relations": {
+        "wishlistMatches": 0,
+        "noiseFeedback": 0
+      }
+    },
+    {
+      "id": "ba20daddc85fe2958a0be147439c221404c35b5cf20d420c84dfbbe5def911d1",
+      "category": "relevant_or_uncertain",
+      "title": "BLAST Gaming – CBN",
+      "link": "https://www.cbnco.com/solutions-technology/lottery-gaming/blast-gaming/",
+      "reason": "preserve_relevant_or_uncertain",
+      "contentFingerprint": "3a214ab5c45a70dcfe56319dfd3e8a932b4d245b321b7607344ce1563a3aebc3",
+      "relations": {
+        "wishlistMatches": 0,
+        "noiseFeedback": 0
+      }
+    },
+    {
+      "id": "bdca2a51c4d9f7fab7003863bbe2f723ea4cb3f2714658db6405d6d17a24d9b8",
+      "category": "relevant_or_uncertain",
+      "title": "Canadian Bank Note Company, Limited | LinkedIn",
+      "link": "https://ca.linkedin.com/company/canadian-bank-note-company-limited",
+      "reason": "preserve_relevant_or_uncertain",
+      "contentFingerprint": "95dd6ae0e32673ec94cd411069981aa9338255cf9073317c5b1c04dfdfc484c7",
+      "relations": {
+        "wishlistMatches": 0,
+        "noiseFeedback": 0
+      }
+    },
+    {
+      "id": "c5c1a475424694a959cd6aff3b07b1534a222321a37cfcaf3d6c0d76b5428734",
+      "category": "relevant_or_uncertain",
+      "title": "Partnerships – CBN",
+      "link": "https://www.cbnco.com/cbn-dlr-identity-group/",
+      "reason": "preserve_relevant_or_uncertain",
+      "contentFingerprint": "69974c3fec1cdd978995c3cd2a3fcab5ce56020e04dcbe4a09b42069a6f4dbb1",
+      "relations": {
+        "wishlistMatches": 0,
+        "noiseFeedback": 0
+      }
+    },
+    {
+      "id": "cb1ccb1c07a6e24aa16e04b3767c2e319028e70ba30ba5350ec22875ecf6e2f1",
+      "category": "relevant_or_uncertain",
+      "title": "Civil Identification – CBN",
+      "link": "https://www.cbnco.com/solutions-technology/civil-identification/",
+      "reason": "preserve_relevant_or_uncertain",
+      "contentFingerprint": "9e6d968fb82a19da661fc3447c7fd04bd7e56ea4d9e687f013e73a796a561061",
+      "relations": {
+        "wishlistMatches": 0,
+        "noiseFeedback": 0
+      }
+    },
+    {
+      "id": "d0f7f2abf04f0d1ed71f64f7845446b0f46f5ce69879597315669f2ffe8438b2",
+      "category": "propose_manual_review_noise",
+      "title": "Meet The Team – CBN",
+      "link": "https://www.cbnco.com/meet-the-team/",
+      "reason": "manual_reviewed_team_navigation",
+      "contentFingerprint": "04979cf6efd30c8606d615c53cdff8e3b95d6eda83777866ed2e23204c93018a",
+      "relations": {
+        "wishlistMatches": 0,
+        "noiseFeedback": 0
+      }
+    },
+    {
+      "id": "d65ee99f26fc64fe51248f52f69f977892396a1e9725635769177c372e68a2ef",
+      "category": "relevant_or_uncertain",
+      "title": "Driver & Vehicle – CBN",
+      "link": "https://www.cbnco.com/solutions-technology/driver-vehicle/",
+      "reason": "preserve_relevant_or_uncertain",
+      "contentFingerprint": "202aea440afd277497480750e18347edb0716929cd1a76cf12f9771bec931218",
+      "relations": {
+        "wishlistMatches": 0,
+        "noiseFeedback": 0
+      }
+    },
+    {
+      "id": "d926926727f604a14e132b5b8e544590720039ac84ff3c1d13c52e3c4dd80ba4",
+      "category": "propose_manual_review_noise",
+      "title": "CBN – We solve problems that our customers care about",
+      "link": "https://www.cbnco.com/#media-center",
+      "reason": "manual_reviewed_home_media_center_navigation",
+      "contentFingerprint": "789d685848ccc4584a54ab9d7ed3e181943450fe8428b097b807e9a7156256a7",
+      "relations": {
+        "wishlistMatches": 0,
+        "noiseFeedback": 0
+      }
+    },
+    {
+      "id": "de31d6315841fd030be7a74bcd778156620d0e4a3174ccffb3543ec4c2a17cce",
+      "category": "relevant_or_uncertain",
+      "title": "CBN wins 2026 ICMA Élan Award of Excellence for the new South Carolina under 21 Identification Card",
+      "link": "https://www.cbnco.com/wp-content/uploads/2026/05/ICMA-News-Release-May-5.pdf",
+      "reason": "preserve_relevant_or_uncertain",
+      "contentFingerprint": "dd9c32095cf08f45d64f8fa6a2cd64177df2a0072166bce0db55b21e6f2fc96f",
+      "relations": {
+        "wishlistMatches": 0,
+        "noiseFeedback": 0
+      }
+    },
+    {
+      "id": "fc553afb2a50afd318555b2d57fac82b4f4114ecf0208ded53b1a2f99cfe0ad2",
+      "category": "relevant_or_uncertain",
+      "title": "Canadian Bank Note Company Limited and De La Rue Form Strategic Partnership to Bring British Passport Manufacturing Back to the UK",
+      "link": "https://www.cbnco.com/wp-content/uploads/2026/05/CBN-DLR-Press-Release.pdf",
+      "reason": "preserve_relevant_or_uncertain",
+      "contentFingerprint": "d7d784d68203145c89f6bc935596a03ad77854aa45cfc58ed2e31d27aa89e8eb",
+      "relations": {
+        "wishlistMatches": 0,
+        "noiseFeedback": 0
+      }
+    }
+  ]
+}
