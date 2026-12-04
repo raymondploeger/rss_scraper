@@ -60768,15 +60768,16 @@ function applyLegacyFilterPipeline({
 function preparePipelinePagination({
   articles,
   useBackendQuery,
+  authoritativeLocalPool = false,
 } = {}) {
   const pagination = getPaginatedItems(articles);
-  if (state.remoteQuery.profileCache) {
+  if (!authoritativeLocalPool && state.remoteQuery.profileCache) {
     pagination.totalCount = Math.max(0, Number(state.remoteQuery.totalCount) || 0);
     pagination.totalPages = 1;
     pagination.startIndex = 0;
     pagination.endIndex = Array.isArray(pagination.items) ? pagination.items.length : 0;
   }
-  if (useBackendQuery && !state.remoteQuery.profileCache && !state.remoteQuery.progressive && !hasPersonalDashboardSelections() && Number(state.remoteQuery.totalCount) > pagination.totalCount) {
+  if (!authoritativeLocalPool && useBackendQuery && !state.remoteQuery.profileCache && !state.remoteQuery.progressive && !hasPersonalDashboardSelections() && Number(state.remoteQuery.totalCount) > pagination.totalCount) {
     pagination.totalCount = Number(state.remoteQuery.totalCount);
     pagination.totalPages = Math.max(1, Math.ceil(pagination.totalCount / pagination.pageSize));
   }
@@ -61048,6 +61049,9 @@ function executePaginationPipeline({
   const paginationResult = withFilterPerformanceStage("paginationMs", () => preparePipelinePagination({
     articles: filterPipelineResult.articles,
     useBackendQuery,
+    authoritativeLocalPool:
+      filterPipelineResult.branch === "selected-feed-full-pool" &&
+      filterPipelineResult.partial === false,
   }));
   if (diagnostics?.enabled) {
     paginationResult.deferredDecisionTraces = () => recordPaginationDecisionTraces(
