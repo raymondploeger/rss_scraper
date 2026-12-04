@@ -1,0 +1,200 @@
+{
+  "preparedAt": "2026-12-01T17:41:29.146630+00:00",
+  "mode": "read-only-review",
+  "mutation": "none",
+  "deletionApproval": "none",
+  "feed": {
+    "name": "Security Features",
+    "rssUrl": "https://www.google.com/alerts/feeds/08517052598424393837/1632750707624179991"
+  },
+  "familyTotal": 73,
+  "reviewedBatch": 12,
+  "selection": "title contains WhatsApp, most recent 12 only",
+  "counts": {
+    "manual_review_candidate": 3,
+    "preserved": 9
+  },
+  "scopeNote": "Dit is niet de volledige groep van 73 en niet de volledige Security Features-historie van 4920. Geen permanente regel of uitvoerplan. Ook kandidaten blijven in de database. Een productbesluit over consumentenhandleidingen versus serieuze fraude-/authenticatieberichten gaat vooraf aan verdere afbakening.",
+  "records": [
+    {
+      "id": "a264c98ef75bf69a5bf9558cb088cff46fb359a2c986a7918af7a51fd4e57968",
+      "title": "WhatsApp Cheat Sheet: Features, Privacy, Security, and How to Use It - TechRepublic",
+      "summary": "... security features. Image: Generated via Google's Nano Banana. Save for later. Continue reading. Billions of people use WhatsApp to stay connected ...",
+      "contentSnippet": "... security features. Image: Generated via Google's Nano Banana. Save for later. Continue reading. Billions of people use WhatsApp to stay connected ...",
+      "link": "https://www.techrepublic.com/article/news-whatsapp-cheat-sheet/",
+      "pubDate": "2026-11-11T20:29:20.000Z",
+      "source": "techrepublic.com",
+      "_count": {
+        "wishlistMatches": 0,
+        "noiseFeedback": 0
+      },
+      "reviewDecision": "manual_review_candidate",
+      "reviewReason": "Algemene gebruiks-/functiehandleiding voor een consumentenapp; in de opgeslagen tekst geen concreet document-, bankbiljet- of beveiligingsdrukwerkevent."
+    },
+    {
+      "id": "92698fb27aa405ccc9a780afef14a68398be37c6a3719d23031966c9fd944bda",
+      "title": "32.3 million WhatsApp users in Malaysia face malware threat - The Vibes",
+      "summary": "... security features. Passkeys and biometric authentication on supported devices, as well as authentication applications such as Google Authenticator ...",
+      "contentSnippet": "... security features. Passkeys and biometric authentication on supported devices, as well as authentication applications such as Google Authenticator ...",
+      "link": "https://www.thevibes.com/articles/news/129292/32.3-million-whatsapp-users-in-malaysia-face-malware-threat",
+      "pubDate": "2026-11-08T04:06:18.000Z",
+      "source": "thevibes.com",
+      "_count": {
+        "wishlistMatches": 0,
+        "noiseFeedback": 0
+      },
+      "reviewDecision": "preserve_uncertain_or_security_reporting",
+      "reviewReason": "Behouden in deze batch: fraudewaarschuwing, authenticatie-/beveiligingsanalyse, mogelijke relevante context of onvoldoende/lokale-taalonzekerheid. Geen brede merk- of bronblokkade."
+    },
+    {
+      "id": "db24b0873b5c237f4dddd95c48de9faad8f78770a37b029b6f3d47b5af5cfe3e",
+      "title": "Experts urge regular phone updates amid surge in WhatsApp account hijacking",
+      "summary": "Gunduzgil stressed the importance of enabling two-factor authentication and other additional security features to make messaging apps more secure, and ...",
+      "contentSnippet": "Gunduzgil stressed the importance of enabling two-factor authentication and other additional security features to make messaging apps more secure, and ...",
+      "link": "https://www.aa.com.tr/en/science-technology/experts-urge-regular-phone-updates-amid-surge-in-whatsapp-account-hijacking/4109724",
+      "pubDate": "2026-11-03T10:00:51.000Z",
+      "source": "aa.com.tr",
+      "_count": {
+        "wishlistMatches": 0,
+        "noiseFeedback": 0
+      },
+      "reviewDecision": "preserve_uncertain_or_security_reporting",
+      "reviewReason": "Behouden in deze batch: fraudewaarschuwing, authenticatie-/beveiligingsanalyse, mogelijke relevante context of onvoldoende/lokale-taalonzekerheid. Geen brede merk- of bronblokkade."
+    },
+    {
+      "id": "0fb864ff0eabba073b9b1fbd1e490bb46dfb079213e26ea5d1a3607028895d0c",
+      "title": "New WhatsApp feature will help identify scammers - Tengrinews.kz",
+      "summary": "What other security features does WhatsApp offer. The messenger also allows users to control: who can see their profile photo;; who can see their ...",
+      "contentSnippet": "What other security features does WhatsApp offer. The messenger also allows users to control: who can see their profile photo;; who can see their ...",
+      "link": "https://en.tengrinews.kz/healthy/new-whatsapp-feature-will-help-identify-scammers-274600/",
+      "pubDate": "2026-11-03T07:30:39.000Z",
+      "source": "en.tengrinews.kz",
+      "_count": {
+        "wishlistMatches": 0,
+        "noiseFeedback": 0
+      },
+      "reviewDecision": "preserve_uncertain_or_security_reporting",
+      "reviewReason": "Behouden in deze batch: fraudewaarschuwing, authenticatie-/beveiligingsanalyse, mogelijke relevante context of onvoldoende/lokale-taalonzekerheid. Geen brede merk- of bronblokkade."
+    },
+    {
+      "id": "3bbe23fbd98933727376a37c9b3d4a49f0e1c7397f04a082265b8795b0f79bf2",
+      "title": "Police warn of compromised WhatsApp accounts infecting computers through malicious files",
+      "summary": "They can safeguard against scams by using the ACT (Add, Check, Tell) framework, which involves adding the ScamShield app and setting security features ...",
+      "contentSnippet": "They can safeguard against scams by using the ACT (Add, Check, Tell) framework, which involves adding the ScamShield app and setting security features ...",
+      "link": "https://www.asiaone.com/singapore/whatsapp-malicious-files-infect-computers-malware",
+      "pubDate": "2026-11-02T12:05:56.000Z",
+      "source": "asiaone.com",
+      "_count": {
+        "wishlistMatches": 0,
+        "noiseFeedback": 0
+      },
+      "reviewDecision": "preserve_uncertain_or_security_reporting",
+      "reviewReason": "Behouden in deze batch: fraudewaarschuwing, authenticatie-/beveiligingsanalyse, mogelijke relevante context of onvoldoende/lokale-taalonzekerheid. Geen brede merk- of bronblokkade."
+    },
+    {
+      "id": "56f1bc73dc27a2c8a4b973b1ffb4ceffcb18044592300959f5adc03f932eba91",
+      "title": "WhatsApp group chat features: New updates | HardwareZone Singapore",
+      "summary": "WhatsApp's account security features. Related: WhatsApp strengthens account security with three new features · WhatsApp Web Calling Related: You can ...",
+      "contentSnippet": "WhatsApp's account security features. Related: WhatsApp strengthens account security with three new features · WhatsApp Web Calling Related: You can ...",
+      "link": "https://www.hardwarezone.com.sg/lifestyle/apps/whatsapp-new-group-chat-features-pin-message-forever-share-group-status-filter-chat",
+      "pubDate": "2026-11-02T01:07:19.000Z",
+      "source": "hardwarezone.com.sg",
+      "_count": {
+        "wishlistMatches": 0,
+        "noiseFeedback": 0
+      },
+      "reviewDecision": "manual_review_candidate",
+      "reviewReason": "Update over groepschatfuncties; security features komt in verwante links voor, niet als professioneel document-/drukwerkonderwerp."
+    },
+    {
+      "id": "afd0fc2dba1ef925f523b3ba6faa9e2811ee79a93e982e3911bebd6e41e0f285",
+      "title": "How to recover a compromised WhatsApp account: A step-by-step guide",
+      "summary": "Passwords, two-step verification, and other security features are intended to protect your account, which you still have access to. If someone has ...",
+      "contentSnippet": "Passwords, two-step verification, and other security features are intended to protect your account, which you still have access to. If someone has ...",
+      "link": "https://timesofindia.indiatimes.com/technology/tech-tips/how-to-recover-a-compromised-whatsapp-account-a-step-by-step-guide/articleshow/135168524.cms",
+      "pubDate": "2026-10-24T17:58:11.000Z",
+      "source": "timesofindia.indiatimes.com",
+      "_count": {
+        "wishlistMatches": 0,
+        "noiseFeedback": 0
+      },
+      "reviewDecision": "manual_review_candidate",
+      "reviewReason": "Stap-voor-stap consumentenhandleiding voor accountherstel; buiten de kernscope, uitsluitend ter handmatige beoordeling."
+    },
+    {
+      "id": "2c749f8bc987b425955bf776d6a48179507013915981a19b9ce235d558c01d63",
+      "title": "WhatsApp safety guide: Features that can help you avoid online fraud - The Times of India",
+      "summary": "Security features are most effective when combined with cautious online behaviour. Before responding to an unexpected message, users should verify ...",
+      "contentSnippet": "Security features are most effective when combined with cautious online behaviour. Before responding to an unexpected message, users should verify ...",
+      "link": "https://timesofindia.indiatimes.com/technology/tech-tips/whatsapp-safety-guide-features-that-can-help-you-avoid-online-fraud/articleshow/135175307.cms",
+      "pubDate": "2026-10-24T17:51:11.000Z",
+      "source": "timesofindia.indiatimes.com",
+      "_count": {
+        "wishlistMatches": 0,
+        "noiseFeedback": 0
+      },
+      "reviewDecision": "preserve_uncertain_or_security_reporting",
+      "reviewReason": "Behouden in deze batch: fraudewaarschuwing, authenticatie-/beveiligingsanalyse, mogelijke relevante context of onvoldoende/lokale-taalonzekerheid. Geen brede merk- of bronblokkade."
+    },
+    {
+      "id": "fe045ba10f0f7a9ae30b2d5ead616a2dd7a24790ed6779554b527ebc1ebdb7d0",
+      "title": "Police Advisory On Social Media Impersonation Scams Involving Compromised Whatsapp ...",
+      "summary": "... security features and measures to safeguard their WhatsApp accounts. PUBLIC AFFAIRS DEPARTMENT SINGAPORE POLICE FORCE 21 October 2026 @ 3:00 PM.",
+      "contentSnippet": "... security features and measures to safeguard their WhatsApp accounts. PUBLIC AFFAIRS DEPARTMENT SINGAPORE POLICE FORCE 21 October 2026 @ 3:00 PM.",
+      "link": "https://www.police.gov.sg/Media-Hub/News/2026/10/20261021_police_advisory_on_social_media_impersonation_scams",
+      "pubDate": "2026-10-21T13:03:08.000Z",
+      "source": "police.gov.sg",
+      "_count": {
+        "wishlistMatches": 0,
+        "noiseFeedback": 0
+      },
+      "reviewDecision": "preserve_uncertain_or_security_reporting",
+      "reviewReason": "Behouden in deze batch: fraudewaarschuwing, authenticatie-/beveiligingsanalyse, mogelijke relevante context of onvoldoende/lokale-taalonzekerheid. Geen brede merk- of bronblokkade."
+    },
+    {
+      "id": "1fc3f044f3a2a7d8f0a16815c52b07530a81a2e1214310fcb3bbb2b5c332fcca",
+      "title": "WhatsApp हॅकिंगचा धोका!मोबाईलमध्ये करा 3 बदल N18s - YouTube",
+      "summary": "... security features such as Two-Step Verification, Silence Unknown Callers and Passkeys can help protect your account. Follow these steps and never ...",
+      "contentSnippet": "... security features such as Two-Step Verification, Silence Unknown Callers and Passkeys can help protect your account. Follow these steps and never ...",
+      "link": "https://www.youtube.com/shorts/GM1YUp0Jluo",
+      "pubDate": "2026-10-16T06:38:27.000Z",
+      "source": "youtube.com",
+      "_count": {
+        "wishlistMatches": 0,
+        "noiseFeedback": 0
+      },
+      "reviewDecision": "preserve_uncertain_or_security_reporting",
+      "reviewReason": "Behouden in deze batch: fraudewaarschuwing, authenticatie-/beveiligingsanalyse, mogelijke relevante context of onvoldoende/lokale-taalonzekerheid. Geen brede merk- of bronblokkade."
+    },
+    {
+      "id": "bc3ccbc1308bd312d8c00513b73ccdb03032d4773b3c068b73281cf0226b9dc0",
+      "title": "व्हॉट्सॲप वापरताय? 'या' ५ नवीन सेटिंग्ज आत्ताच बदला, नाहीतर.. | WhatsApp Privacy Settings",
+      "summary": "... security features आणि privacy settings. या व्हिडिओमध्ये जाणून घ्या profile picture screenshot block, lockdown mode ...",
+      "contentSnippet": "... security features आणि privacy settings. या व्हिडिओमध्ये जाणून घ्या profile picture screenshot block, lockdown mode ...",
+      "link": "https://www.youtube.com/shorts/Ms2BzbvZKLI",
+      "pubDate": "2026-10-13T05:34:38.000Z",
+      "source": "youtube.com",
+      "_count": {
+        "wishlistMatches": 0,
+        "noiseFeedback": 0
+      },
+      "reviewDecision": "preserve_uncertain_or_security_reporting",
+      "reviewReason": "Behouden in deze batch: fraudewaarschuwing, authenticatie-/beveiligingsanalyse, mogelijke relevante context of onvoldoende/lokale-taalonzekerheid. Geen brede merk- of bronblokkade."
+    },
+    {
+      "id": "c362ed8903ee7f4176569f19f17238283645f8d2f77f5c472acc26b70a0bbcdb",
+      "title": "Using Device Linking to Eavesdrop on WhatsApp and Signal - Schneier on Security -",
+      "summary": "Thus no matter how strong and clever the cryptography and other security features built into the Application are, an attacker can simply bypass it ...",
+      "contentSnippet": "Thus no matter how strong and clever the cryptography and other security features built into the Application are, an attacker can simply bypass it ...",
+      "link": "https://www.schneier.com/blog/archives/2026/09/using-device-linking-to-eavesdrop-on-whatsapp-and-signal.html",
+      "pubDate": "2026-09-29T23:03:51.000Z",
+      "source": "schneier.com",
+      "_count": {
+        "wishlistMatches": 0,
+        "noiseFeedback": 0
+      },
+      "reviewDecision": "preserve_uncertain_or_security_reporting",
+      "reviewReason": "Behouden in deze batch: fraudewaarschuwing, authenticatie-/beveiligingsanalyse, mogelijke relevante context of onvoldoende/lokale-taalonzekerheid. Geen brede merk- of bronblokkade."
+    }
+  ]
+}

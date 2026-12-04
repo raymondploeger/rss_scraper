@@ -1,0 +1,421 @@
+{
+  "version": "security-features-historical-noise-v1",
+  "scope": {
+    "feed": {
+      "name": "Security Features",
+      "rssUrl": "https://www.google.com/alerts/feeds/08517052598424393837/1632750707624179991"
+    },
+    "purpose": "selection and read-only validation only; not deletion authority"
+  },
+  "sourceSnapshot": {
+    "path": "/home/rploeger/.hermes/cache/scratch/security-features-historical-review-2026-12-01T12-17-01-074Z.json",
+    "sha256": "880fe29f194801482a38f7ce4a2636df9ebe20891a716ed5dcbe536321be5989",
+    "reviewedCsvPath": "/home/rploeger/.hermes/cache/scratch/security-features-candidates-reviewed-62.csv",
+    "reviewedCsvSha256": "d8e0a52bb52ddd080b0e3c147eb1cc6ae354b11ef9a1c976d937096483d91165",
+    "review": "security-features-historical-read-only",
+    "candidateCategory": "candidate_high_confidence_noise",
+    "frozenCounts": {
+      "total": 62,
+      "realEstate": 36,
+      "cryptoCasinoPromotions": 25,
+      "affiliate": 1
+    }
+  },
+  "contentFingerprint": {
+    "algorithm": "sha256",
+    "serialization": "JSON.stringify([[\"title\",String(title ?? \"\")],[\"summary\",String(summary ?? \"\")],[\"contentSnippet\",String(contentSnippet ?? \"\")],[\"link\",String(link ?? \"\")],[\"canonicalLink\",String(canonicalLink ?? \"\")],[\"source\",String(source ?? \"\")]])",
+    "orderedFields": [
+      "title",
+      "summary",
+      "contentSnippet",
+      "link",
+      "canonicalLink",
+      "source"
+    ]
+  },
+  "protectedBoundaryExclusions": [
+    "00554c787159197bf49a740ab062263e6a121b6610217347a2f9d3013dcd719a",
+    "21faa5c64ffb4289367b21d725c1cdd9fdd73184a3fb76b7746f3f90d19e8eff",
+    "01aeb2212ce4636b174f39b71fbaa1dc7e5987fcef0bd61a795ec507a7d164ae",
+    "8ff499d13c80218ea345f999a8164d96cc40f9ccdf7e37f45b4e81d55cb2067d",
+    "2e51f3322fc546d0597bc562297cf1fcb9bbbc978f88cedb55a7ea55637406d6",
+    "c088aca88533f0c4605637e08f33dce3c305875f05bfae8a9fec96b20eae26d1",
+    "4abc3a72e4265caf02580b687ca9f208e023996a38cc724094c0d1a0f4e00339",
+    "67592946f1451e6155f00bb57015bfb467cc7061beb2becb0879d6f8748b4d7b"
+  ],
+  "entries": [
+    {
+      "id": "0049620cdfa1a21344be4a097b1c37d8aac3e30b1e8d53c1a97618a4403d536c",
+      "title": "2/1 Pumicestone Place, Golden Beach, Qld 4551 - Duplex/Semi-detached for Sale - Realestate",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "c8bd3135de59e8afb628b62803fb4b3dd3493bbce725570c4a89145ce28824a3"
+    },
+    {
+      "id": "006f537eb31bf1a411bbf7043ee467429b3494404d40a0daa4ab48c1b6a42834",
+      "title": "Bitvavo Affiliate Code 2155779AFE: Get €30 in Bitcoin and Save on Trading Fees",
+      "reason": "positive_noise_evidence:explicit_crypto_affiliate_code_promotion",
+      "contentFingerprint": "f17bd8893f477db35a960bf8c2f2da0ed308256cdd4533a96d23ca5ce3f0a525"
+    },
+    {
+      "id": "039af8601952cc940ca1fe5e3cbeb407238fad13e388923b39bcf1d75d493257",
+      "title": "16 Rogers Avenue, Katanning, WA 6317 - House for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "deb487c88b205223c2cf6263834a679f5385e1e6ee332eeeba429dbf2a27cdef"
+    },
+    {
+      "id": "07db297402bb5f6239b24faef6248d8c626fb5ea78be9601f4e2b46ba99636c8",
+      "title": "Best Crypto Online Casinos – Top Bitcoin Canadian Casinos in 2026 - Muddy River News",
+      "reason": "positive_noise_evidence:explicit_crypto_gambling_promotion",
+      "contentFingerprint": "58c39c245b7b0fb8422b20ee5e7d35905b742635753efa03b2b33afbf7c159ab"
+    },
+    {
+      "id": "07e87b4decf365d0cab3cf4f9bd0d95e782f306aa1e0c4daf8f6d2aa0b229202",
+      "title": "3 Georgina Street, Bayswater, WA 6053 - House for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "2c36f6782a74ac52c12997b1c8ce8bef9ceb75a956576835df1c946573533e1f"
+    },
+    {
+      "id": "083989ac6c35f79c83efda4f78fdf36bad0ab9d981369a62991c732557b5d846",
+      "title": "15 Sankuru Road, Truganina, Vic 3029 - House for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "71312a68a1d8c1d525d62cd54dbf113c9b9785647ef55721e409fd6783fb4933"
+    },
+    {
+      "id": "11cb3f6a3e308ead8857e25d6783df091c932f8cd92efb74032899b5dab84df8",
+      "title": "78 Darraby Drive, Moss Vale, NSW 2577 - House for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "f66766032fa4937f7181928cfc97abc66579595bc4ea0b5a7e5c61a5947aebb7"
+    },
+    {
+      "id": "11cba0438bbd93824b957690fbe57b25f932d67ff08510e656d9f0d9fbabf5ad",
+      "title": "12 Flowergum Way, South Lake, WA 6164 - House for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "db0e0953f76fefecb7e63d94b0eee472dc2b1205f9850b6bed1b261b16683bd7"
+    },
+    {
+      "id": "141e3626fdfa7dc788fedf38519ebd1f8f796fc5ee39721d9d652674f54334e0",
+      "title": "2/9 Verney Street, Kings Beach, Qld 4551 - Unit for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "ef2a9e913d30729e1cd06c70e1596ee3c981a764516963df385620c0f4fa6f83"
+    },
+    {
+      "id": "14b5f59b97345c0ccd6116efcbbb3b2df599399f810d2e72be4735894c594e0f",
+      "title": "162 Heather Grove, Clyde North, Vic 3978 - House for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "1eea92ef9c628aa33732f3590cfb8210ce7159b99ba2f7da5c4b72fc5250ff62"
+    },
+    {
+      "id": "19a2c642304cd24fcab13d99d9fe68d8a8d5b59f6c86fe4b17582c1ef3832447",
+      "title": "20 Wright Avenue, Northfield, SA 5085 - House for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "df2889eeec0f8d40ccdeeb6e0e8b884974d65500fa59c6d6324d0f310344edce"
+    },
+    {
+      "id": "2b8222465053ef4430ee2196c83a584aa6de1f5f1b0bb4fe79ef5fe66f9bc920",
+      "title": "45 Tulloch Street, Deer Park, Vic 3023 - House for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "3f681b69dab078ae5751c5fcfc43576505a5dd8294ba59bb6cb1f951de8872aa"
+    },
+    {
+      "id": "301a4642341997ac83cc12420c85a3b32490e0da33dd9b3a788512c696b61de6",
+      "title": "Best Crypto Casinos to Try in 2026 – Bitcoin Sites Reviewed by Experts - Sports Gambling Podcast",
+      "reason": "positive_noise_evidence:explicit_crypto_gambling_promotion",
+      "contentFingerprint": "f383902ceeb529c748db16385b98ca3935e8ec4b0236669ec4ef666139f73006"
+    },
+    {
+      "id": "35aab98031a31da0e0ce2b33a56d3b49a800950a8a78b0e41cb468fbbf59a2fc",
+      "title": "Best Crypto Casinos (Real Reviews) - 5 Top Bitcoin Gambling Sites for Fast Cashouts",
+      "reason": "positive_noise_evidence:explicit_crypto_gambling_promotion",
+      "contentFingerprint": "e18e1b70ee7f6b3b1ecc89fce049c33041894c61c67d667929e54e77cc26a007"
+    },
+    {
+      "id": "35bfb641231a3c49efb5045b0b21f105201aa3fdb51f43004f461ef77cc27eab",
+      "title": "62 Archdale Loop, Piara Waters, WA 6112 - House for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "7fad20ba33b2f305fe8ff16518bef66b52f4239de69e42b84b55ee962d3d5cb9"
+    },
+    {
+      "id": "3c1effa20927f693d4fa41adf9354f51baedcbf97bcae30f3b2bfc7d261f8ed3",
+      "title": "5 Best Crypto Casinos Ranked - Top Bitcoin Gambling Sites With Instant Cashouts",
+      "reason": "positive_noise_evidence:explicit_crypto_gambling_promotion",
+      "contentFingerprint": "2b6c29b5cdd73d3e592c493d166e343e913abea691780937548a2c49585da519"
+    },
+    {
+      "id": "3d1ee595cd0206d90bdf6559aca69a1eebbf8cfcad61999374afe4046b87efbf",
+      "title": "10 Woolybush Drive, Tarneit, Vic 3029 - House for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "e42602bad444c4610f532b9d8f68fd8cd209c768e04e75128cf48a6e53295371"
+    },
+    {
+      "id": "409fd33d6094dfe98918957691e193bba852f347519da57b9f02d668279a9282",
+      "title": "19/15 Smith Road, Woodridge, Qld 4114 - Unit for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "88849fc386804f4e243424efaba3155743daacf88ae2a59c207d2cd8af365d9f"
+    },
+    {
+      "id": "43014b0bd801b7569eeb496dc032b9ab71d9aa31492256a98ce662e6c7147d42",
+      "title": "Best Crypto Casinos 2026 - 5 Top Bitcoin Casinos I Tested & Ranked - Muddy River News",
+      "reason": "positive_noise_evidence:explicit_crypto_gambling_promotion",
+      "contentFingerprint": "375aaef79ebf2f3e2d88dc90d8872d0df72b9824a9bcd591641a004d42bbe1b2"
+    },
+    {
+      "id": "473dee35c3602cbebec6e8bec2f6d59cd7e74e2cbbfeeb1be86dd97abac7b713",
+      "title": "22 Elliot Street, Reservoir, Vic 3073 - House for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "67b9b6c05038e18872a8e7764c297642c5c5f6690af1699ebcb791e34ad4c631"
+    },
+    {
+      "id": "4d1ce7c6894c7e8144f16ea3726599eb689fec3f0a58c90303108ac07cf58c5d",
+      "title": "Best Crypto Casinos in Canada (July 2026) -5 Top Bitcoin Sites Ranked & Reviewed",
+      "reason": "positive_noise_evidence:explicit_crypto_gambling_promotion",
+      "contentFingerprint": "d7bbaa6fb2f01741e35f98d129e7e4f5d124f16bc794e17578aa8911ab3f0083"
+    },
+    {
+      "id": "4e412fb3799353ed8c48c2b04679b0a87fa7ee3843b63fbfddc1fb6c649bd14e",
+      "title": "Best Crypto Casinos 2026: 5 Trusted Bitcoin Casinos We Found After Testing 50+ Sites",
+      "reason": "positive_noise_evidence:explicit_crypto_gambling_promotion",
+      "contentFingerprint": "3dbe05388a33a074102d54f80c62c48716a7456d7daf07a7ff7082ae3e02b870"
+    },
+    {
+      "id": "4f19218cfaaafa23bf64bbf77ff7d73c629f8a60e52745cfb44c03aa965fd9c0",
+      "title": "44 Wyndham Avenue, Denman Prospect, ACT 2611 - House for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "a4ff530ff71c0ee0fec7644e4c251014286893cede867b3afcc8b77f80db913a"
+    },
+    {
+      "id": "58836ff5300a2228eb0584f848751459edaf8f121702ea99c6a64bdf0ab1b40c",
+      "title": "24 Scythe Avenue, Austral, NSW 2179 - House for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "63ed832a2d363e8a4a7699d27e450495938b8b460c4467241e4db45eca9725c2"
+    },
+    {
+      "id": "5e0cda7fc9f5e00bd28b96224d684f2960288d005d48d0eb856ce2616934e83f",
+      "title": "12 Brampton Place, Meadow Springs, WA 6210 - House for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "70f00ea80fb4ae1e948d0084e1e45edae6066ca732d0aef43b8ac3ee2ed1b929"
+    },
+    {
+      "id": "5fb06e1c6364eaa78bd966a4a7d03ecc2e5d7e3d6dc8727d0131e6eb6731048d",
+      "title": "6 Best Crypto Casinos 2026: Ranked & Reviewed by Experts - Muddy River News",
+      "reason": "positive_noise_evidence:explicit_crypto_gambling_promotion",
+      "contentFingerprint": "95ab606e0d71eb5b3ceec1b53531f8cc7c5cc81739cee6c501a1be2c0617225d"
+    },
+    {
+      "id": "651cc665a638d81b25750f4693bbec4a52ce06079c4aab89fe03e6cf3c920633",
+      "title": "8 Howden Street, Cranbourne East, Vic 3977 - House for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "20bcf11abd8c347a9da66d4604179321cfcdbe0d6aa832249da4955079ba0052"
+    },
+    {
+      "id": "68c9f0f0daa0b9826b7e91ff8dfc4a2e411965805f28450c71e99d8953876598",
+      "title": "Best Crypto Casinos: Top Bitcoin Gambling Sites 2026 - Muddy River News",
+      "reason": "positive_noise_evidence:explicit_crypto_gambling_promotion",
+      "contentFingerprint": "89056e3aac8ecda90283cc4a04c3550883dd7c4aa328c86ef3a31abcd5c9bf25"
+    },
+    {
+      "id": "6aae19e38f681350243fdac7c450396dd18bd8d593ddd2a1c286c5aced3bc79e",
+      "title": "3 Baseden Way, Nickol, WA 6714 - House for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "d9893b5da275dcdc2ee55e99c9cd7011c684f0b85eac43bb72eef80f18381a2a"
+    },
+    {
+      "id": "75249513c8e6aec20d223f5ace4712cd4597b483b26d066816954e40774a281c",
+      "title": "16 Willmott Street, Geographe, WA 6280 - House for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "8e5b3b0ab81af4c98404e2501257fdb169f026174127f0f1028a250a92c484e7"
+    },
+    {
+      "id": "7597a428795702564290998a41089c29db124d9afd858adc91a9ef767ad84a37",
+      "title": "5 Best Crypto Casinos 2026 - Which Bitcoin Casinos Are Worth Playing?",
+      "reason": "positive_noise_evidence:explicit_crypto_gambling_promotion",
+      "contentFingerprint": "0f0f1034b8759502c4f871e6becacd4673bb4623f6be2c2e9fc25d7c93456a6e"
+    },
+    {
+      "id": "75f78ee0ca1870e3dfdb2f7e2a4251960fb900dc16807dc21edc53a062b74c6d",
+      "title": "1/15 Waghorn Way, Grafton, NSW 2460 - House for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "e7965af209b24ccc42e5b67c700866895e7ad4b7a3fc97d01512502fe360064f"
+    },
+    {
+      "id": "7bb17fd408ed2472c5dcfb9333089e3edda4aca7aa8245429cd26e01a3477e48",
+      "title": "Best Crypto Casinos Canada July 2026 | Top Bitcoin Casinos Reviewed for Canadian Players",
+      "reason": "positive_noise_evidence:explicit_crypto_gambling_promotion",
+      "contentFingerprint": "1393c70cb43b47fdaecef03d1fb4c52e030ec7d8bae82e25888c7358dc1892ce"
+    },
+    {
+      "id": "7c6c1965c3ae15efd01374236f7b0f715997a0d504442516b349933208aeb11f",
+      "title": "160 Bowen Street, Cardwell, Qld 4849 - House for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "08310b81e3b5994899bbd9a8a52c67cf7ad40e7f754e26a892cfb2d3ce32d392"
+    },
+    {
+      "id": "7d55d8f7cdfb4612e3d4c71c59bf48c78d7972082a7a731dabe5968874f075da",
+      "title": "7 Best Crypto Casinos in 2026: New Sites for Fast Cashouts & Exclusive Bonuses",
+      "reason": "positive_noise_evidence:explicit_crypto_gambling_promotion",
+      "contentFingerprint": "86776500f8512da49229dde3abe2e05f232aa7c0823982b2ae546edb4ad1c675"
+    },
+    {
+      "id": "8001c3d9d937f804ef30ac47b43deb8dbcdddcbd23003150708d8f2f67eab96f",
+      "title": "5 Best Crypto & Bitcoin Casinos - Trusted Sites Worth Trying for Fast Crypto Payouts",
+      "reason": "positive_noise_evidence:explicit_crypto_gambling_promotion",
+      "contentFingerprint": "1d332e8236840cabba10750808ec6874270b692a9e8a92077898d3d1bbf4c550"
+    },
+    {
+      "id": "808873a51c11a1b6203d5c89d49f083627d170a2dde4f4cb190be0c315698c45",
+      "title": "Best Crypto Casinos Revealed - My Honest Review of the Top Sites After Testing 50+ Sites",
+      "reason": "positive_noise_evidence:explicit_crypto_gambling_promotion",
+      "contentFingerprint": "fc4812efcb2f726b7c256d2803d77d41a9a099428d1639dd522752d6a58e6958"
+    },
+    {
+      "id": "8172c251dd9fc3e6c94cb9ecbfae46ef73cba6b7ff299acda2a419c6ded9c066",
+      "title": "Best Crypto Casinos in Canada 2026 - Top Bitcoin Casinos Reviewed for Canadian Players",
+      "reason": "positive_noise_evidence:explicit_crypto_gambling_promotion",
+      "contentFingerprint": "7bd4d6b0695498b20943d47a2dd94a029dbe7e9634635b004ba45324a0116bda"
+    },
+    {
+      "id": "83bf13813b8e3c86dbec385bb20a2eb75c68dac37a92de8214d5080d01b5549b",
+      "title": "Best Crypto Casinos 2026 - 5 Top Sites for Bitcoin, Fast Withdrawals & High RTP Games",
+      "reason": "positive_noise_evidence:explicit_crypto_gambling_promotion",
+      "contentFingerprint": "8d573afb256b24e06f31be39012ae90b103443b7548b72661cf586843858ca0d"
+    },
+    {
+      "id": "9ab4212f196504003ca3200902fcc87d69ed4d2abe2a627e050286b9c2ba7c73",
+      "title": "14 Selway Road, Brentwood, WA 6153 - House for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "a1924ee36ec0b7556da0056c7c1bb2be9f2e2a344282e05cc1f60ef6cac67c74"
+    },
+    {
+      "id": "a30843d53d23e6ac4b26d063eb597974d300f681cf45719c9b62294fb034f7d1",
+      "title": "9 Bostock Drive, Tarneit, Vic 3029 - House for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "4609602254a31b147c27b646a93fd00728c0582693d5aaf9dd54b40013f87e84"
+    },
+    {
+      "id": "a3407e2a8d82f5419abad6966dd3e75b0ce627cc71e7d33fb13a27859c58fa0b",
+      "title": "5 Best Crypto Casinos (Just Updated) - Top Bitcoin Gambling Sites & New Bonus Codes",
+      "reason": "positive_noise_evidence:explicit_crypto_gambling_promotion",
+      "contentFingerprint": "39a2e6b8fdab8578b120afbad62ea31940390b317bb02a9b05de482f4d6236f0"
+    },
+    {
+      "id": "a7a1a3f07e61e9a740781784cd8e63f255a38d1b8d0320f4dd6872e17a3a7ab7",
+      "title": "5 Best Crypto Casinos 2026 - Top Bitcoin Gambling Sites With Fast Payments & Big Bonuses",
+      "reason": "positive_noise_evidence:explicit_crypto_gambling_promotion",
+      "contentFingerprint": "c0e200437398a6d5972c668574e9b5277ffa32958344e830ce2eb4edf58e9f65"
+    },
+    {
+      "id": "ac3bb14e401a80fa0ba114494c87c3e4f88c3579b2020946bf7d78bb7f01f41a",
+      "title": "Best Crypto & Bitcoin Casinos- New Sites, Fast Payouts & Exclusive Bonuses",
+      "reason": "positive_noise_evidence:explicit_crypto_gambling_promotion",
+      "contentFingerprint": "58386f6cb6e5df3605e33cdd1e097c314559f2e0fee0ae39480f35cc642e1879"
+    },
+    {
+      "id": "b08ca3c7d1765b615f8237c39e2834fe76c97074d5448b26239670c227a815ee",
+      "title": "11 Rohini Place, Taree, NSW 2430 - House for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "5c8f8204cc6aae80e506beea758e5914c583b7c58023b56a23641977de33f2b4"
+    },
+    {
+      "id": "b1c86e12125b6cd47b4204a20c286547fc898bd3eae6d030d11bae0ba4a8ce53",
+      "title": "18 Raymond Street, Somerville, Vic 3912 - House for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "c7159a719e760f8a2fab05654ec932c31353605fbd67fbb8f9f9539341494caa"
+    },
+    {
+      "id": "b1ec84eeab7000a8e623f0cfc56136d5cc43c1662b9d36366d2466a8c78f8fad",
+      "title": "5 Best Crypto Casinos 2026 - Top Sites Bitcoin Players Are Talking About",
+      "reason": "positive_noise_evidence:explicit_crypto_gambling_promotion",
+      "contentFingerprint": "d279833ac1de02be408bbd120e6fd274434a54460c9b1417800b4ecf2230d554"
+    },
+    {
+      "id": "bc60f7a682886963d712dc33927b8333dccf4a64bdebd1ce7e7ad6e79f4875c9",
+      "title": "Best Crypto Casinos I Tested - Top Bitcoin Gambling Sites for Bonuses & Fast Payouts",
+      "reason": "positive_noise_evidence:explicit_crypto_gambling_promotion",
+      "contentFingerprint": "0e57cb2cc7d7de802288376ef57cb063b18eba137b488d0a8312f7017cf04c49"
+    },
+    {
+      "id": "bf1ea8032b2d5f3376871019ab4bbb444f6197b7a80c14bdd05374dd190e6010",
+      "title": "18 Barclay Way, Piara Waters, WA 6112 - House for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "deb2323e9ec76b5f76b10b0c0c9b786b46a26ef551322946ab233f73e1e30a95"
+    },
+    {
+      "id": "c2800f9cdaadea087b5d82ecf25e51d95ad0d12b4e0c6ab5a894fe24522b599b",
+      "title": "10 Best Bitcoin Casinos USA 2026 Top Crypto Casino Sites | Setanta Sports",
+      "reason": "positive_noise_evidence:explicit_crypto_gambling_promotion",
+      "contentFingerprint": "1e77d36b554bc046fe711eb0d13b2b388e2bc03edbd7d97fede94d224f4bcfb7"
+    },
+    {
+      "id": "c702d7bd5e4429e27b78a2180573958690191953409ba78ade6fa9f903647610",
+      "title": "49 Garnet Street, Guildford, NSW 2161 - House for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "39a500a1798da06bfbb31f373ffbb7786770b3787c966c5cb1413c3ff759fb60"
+    },
+    {
+      "id": "ca6fa8719e5a4fd503371c015e4083bf2018c50e36eebd72e4a7081f5dc63551",
+      "title": "5 Best Bitcoin Casinos We Tested in 2026 - Top Crypto Gambling Sites with Instant ...",
+      "reason": "positive_noise_evidence:explicit_crypto_gambling_promotion",
+      "contentFingerprint": "39aa92b8d8fc3d967d102a89056b9bfbd24c4b2adc81e5e4c1150b0db1367786"
+    },
+    {
+      "id": "ca8a447191edd8380ce913506da5d7170a84ad37cbb1e4720cb49416c1cdb0ca",
+      "title": "12 Loire Avenue, Petrie, Qld 4502 - House for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "6f7fc364b259217114d5bf92a109284f72e32721ac735816f479777851fc0a8c"
+    },
+    {
+      "id": "d7af2fb8a2dbc0f63094f500cce853c96937c7bebcdb1a37f086a97f43009fd7",
+      "title": "6 Best Crypto Casinos of 2026 - Trusted Bitcoin Gambling Sites Reviewed",
+      "reason": "positive_noise_evidence:explicit_crypto_gambling_promotion",
+      "contentFingerprint": "fd2c3e8cca15f805b52cbda46eec59a919da13eba8e585cea548bc0c3e986316"
+    },
+    {
+      "id": "d7f51db357c7af16704dc479e518d2ed51b6e14dc7bb1a6cfceb8090fa76c2e8",
+      "title": "9 Ulswater Road, Wendouree, Vic 3355 - House for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "2b52933692b38630f398dbb6e3081771581868605af5423f9ce8ac63514d655c"
+    },
+    {
+      "id": "d88e3c58294fce0e63fb9f2bbc6c737021fa27c4eae5794848f62869c8cb86ba",
+      "title": "5 Mott Crescent, Katherine, NT 0850 - House for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "2291da2292c5c7f6e6480d1958ea091f683f18b38087bff7906396e42704f8ab"
+    },
+    {
+      "id": "dc2debe8bff0e76c3da807b8db1dc0c357cccd8f806c1b1d421edaf51cfaf273",
+      "title": "28 Yorkville Road, Kalkallo, Vic 3064 - House for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "e8c437a75ad43a3ed0e66074e26421fb31699015f77be8ed3a77f959cc5450b6"
+    },
+    {
+      "id": "e335d39e2bcc236e42cf7e52e15bdb7c7a16f8a60bd61b873f43cd09e7756776",
+      "title": "Best Bitcoin Casinos in USA 2026: Complete Guide & Rankings - Muddy River News",
+      "reason": "positive_noise_evidence:explicit_crypto_gambling_promotion",
+      "contentFingerprint": "cc191d27d282295d4508cc40a26d9615b96858aae83fa9b097e6c33a32195bf2"
+    },
+    {
+      "id": "e348d6205a7e9d843183bdccf63e87395b8e3e44b7c6d90e7eac2f001f6e1289",
+      "title": "17 Peggy Road, Bellmere, Qld 4510 - House for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "2ae2647f13ef5a588d8452a44d7c97fe8b40902c7c8a50ce24bafeaaac349c3a"
+    },
+    {
+      "id": "e3afdfd7adb932b924f83f5cb35ec21c67555a898b1c049c13398b7cda3a8bd0",
+      "title": "103 Guadalupe Drive, Ballajura, WA 6066 - House for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "51960e1a6eac14bfea158de4708652fbd613a0f7985abbebf181b8b36947f1fd"
+    },
+    {
+      "id": "f22e3bc5849edfea3dad61bfcba5aeb446976fec055149968f6b413dc9ecf1f7",
+      "title": "42 Auburn Drive, Fraser Rise, Vic 3336 - House for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "4be0dc263c35fd6ca58c40a2933a3b8095fe58bfcb8ad6dd63f4e5c40f2c8983"
+    },
+    {
+      "id": "fb7dbbeb9e9b754f8bc0e39942bcb74448169c798431cd48f827f1aeb378ab28",
+      "title": "421 Hume Street, Kearneys Spring, Qld 4350 - House for Sale - realestate.com.au",
+      "reason": "positive_noise_evidence:explicit_real_estate_sale_listing",
+      "contentFingerprint": "6409b6990313bec4635a694bcbe7146540707d3c754c6ba74a5572f173be27a3"
+    }
+  ],
+  "entriesDigest": "66d5aeb396dc7afa874ecd101b98fd85011e7acf781f98ef13387bddf5b32b52"
+}
