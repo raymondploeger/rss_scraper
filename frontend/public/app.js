@@ -60651,6 +60651,8 @@ function applyLegacyFilterPipeline({
   const result = {
     stage: "legacy_filter_pipeline",
     executionMode: "legacy",
+    branch: candidateBuilderResult?.branch || "",
+    partial: candidateBuilderResult?.partial,
     articles: Array.isArray(candidateBuilderResult?.articles) ? candidateBuilderResult.articles : [],
     groupedArticles: Array.isArray(candidateBuilderResult?.groupedArticles) ? candidateBuilderResult.groupedArticles : [],
     candidatePool: Array.isArray(candidateBuilderResult?.candidatePool) ? candidateBuilderResult.candidatePool : [],

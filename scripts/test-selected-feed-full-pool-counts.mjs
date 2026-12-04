@@ -74,6 +74,9 @@ function createContext({ rows, page = 1, pageSize = 30, remoteTotal = 980, remot
     withFilterPerformanceStage: (_stage, callback) => callback(),
     recordPaginationPipelineResult: () => {},
     recordProductionDecisionLedgerStage: () => {},
+    markProductionLoadTiming: () => {},
+    recordFilterPipelineResult: () => {},
+    recordProductionDecisionLedgerMembership: () => {},
     addFilterPipelineNote: () => {},
     getFilterDecisionTraceArticleId: (article) => article.id,
     recordFilterDecisionStage: () => {},
@@ -84,6 +87,8 @@ function createContext({ rows, page = 1, pageSize = 30, remoteTotal = 980, remot
     "ensurePaginationState",
     "getPaginatedItems",
     "preparePipelinePagination",
+    "applyLegacyFilterPipeline",
+    "executeFilteringPipeline",
     "recordPaginationDecisionTraces",
     "executePaginationPipeline",
     "executeSelectedFeedProvider",
@@ -104,13 +109,19 @@ function runSelectedFeedPipeline(options) {
     activeFeedId: "selected-feed",
     mode: "full_pool",
   });
+  const filtered = harness.context.executeFilteringPipeline({
+    candidateBuilderResult: produced,
+    diagnostics: null,
+    activeFeedId: "selected-feed",
+    useBackendQuery: true,
+  });
   const pagination = harness.context.executePaginationPipeline({
-    filterPipelineResult: produced,
+    filterPipelineResult: filtered,
     diagnostics: null,
     useBackendQuery: true,
   });
   harness.context.setArticleResultCount(pagination.totalCount);
-  return { ...harness, produced, pagination };
+  return { ...harness, produced, filtered, pagination };
 }
 
 const selectedTwoRows = runSelectedFeedPipeline({
