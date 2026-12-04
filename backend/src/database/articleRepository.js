@@ -46,7 +46,7 @@ export function buildArticleWhere(filters = {}) {
           AND: [
             { canonicalLink: { startsWith: canonicalPrefix } },
             { NOT: { canonicalLink: canonicalPrefix } },
-            { NOT: { OR: [{ canonicalLink: { contains: "%" } }, { canonicalLink: { contains: "/../" } }] } },
+            { NOT: { OR: [{ canonicalLink: { contains: "\\%" } }, { canonicalLink: { contains: "/../" } }] } },
           ],
         },
         {
@@ -54,7 +54,7 @@ export function buildArticleWhere(filters = {}) {
             { OR: [{ canonicalLink: "" }, { canonicalLink: null }] },
             { link: { startsWith: linkPrefix } },
             { NOT: { link: linkPrefix } },
-            { NOT: { OR: [{ link: { contains: "%" } }, { link: { contains: "/../" } }] } },
+            { NOT: { OR: [{ link: { contains: "\\%" } }, { link: { contains: "/../" } }] } },
           ],
         },
       ]),

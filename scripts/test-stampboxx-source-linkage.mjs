@@ -64,6 +64,16 @@ const where = buildArticleWhere({ feedId: stampboxx.id, publisherArticleAssociat
 assert.deepEqual(where.OR?.[0], { feedId: { in: [stampboxx.id] } }, "the repository retains normal primary-feed membership in the same predicate");
 assert.ok(where.OR?.[1]?.AND, "repository association is constrained to the publisher article path");
 assert.ok(where.OR?.[2]?.AND, "repository uses raw link only when canonical is absent");
+assert.deepEqual(
+  where.OR?.[1]?.AND?.[2]?.NOT?.OR?.[0],
+  { canonicalLink: { contains: "\\%" } },
+  "RED: canonical publisher guard escapes SQL LIKE percent as a literal"
+);
+assert.deepEqual(
+  where.OR?.[2]?.AND?.[3]?.NOT?.OR?.[0],
+  { link: { contains: "\\%" } },
+  "RED: raw-link publisher guard escapes SQL LIKE percent as a literal"
+);
 assert.deepEqual(buildArticleWhere({ archiveFeedScope: true, feedIds: [] }).id, { in: [] }, "an empty scope stays empty and cannot gain publisher articles");
 const searchedWhere = buildArticleWhere({ feedId: stampboxx.id, publisherArticleAssociations: associations, archiveSearch: "Madagascar" });
 assert.equal(searchedWhere.OR?.length, 3, "publisher membership remains a bounded source predicate when archive search is present");
@@ -94,7 +104,10 @@ function matchesWhere(record, where) {
     if (value && typeof value === "object") {
       if (value.in) return value.in.includes(actual);
       if (value.startsWith) return String(actual || "").startsWith(value.startsWith);
-      if (value.contains) return String(actual || "").toLowerCase().includes(String(value.contains).toLowerCase());
+      if (value.contains) {
+        const literal = String(value.contains).replaceAll("\\%", "%").replaceAll("\\_", "_");
+        return String(actual || "").toLowerCase().includes(literal.toLowerCase());
+      }
     }
     return actual === value;
   });
