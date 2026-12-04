@@ -25,6 +25,7 @@ import {
 } from "../services/completeCandidateSnapshotService.js";
 import { profileCacheService } from "../services/profileCacheService.js";
 import { ArchiveRequestError, createArchiveService } from "../services/archiveService.js";
+import { getPublisherArticleAssociations } from "../../../frontend/public/publisher-source-association.js";
 
 const completeCandidateSnapshotStore = createCompleteCandidateSnapshotStore({
   ttlMs: env.completeCandidateSnapshotTtlMs,
@@ -41,7 +42,11 @@ const archiveService = createArchiveService({
     if (scope.feedIds.some((feedId) => !known.has(feedId))) {
       throw new ArchiveRequestError("Archive source scope contains an unknown feed.");
     }
-    return Array.from(requested).sort();
+    const feedIds = Array.from(requested).sort();
+    return {
+      feedIds,
+      publisherArticleAssociations: getPublisherArticleAssociations(feeds, feedIds),
+    };
   },
 });
 
@@ -122,13 +127,20 @@ function getFeedQueryDomain(value) {
   }
 }
 
-async function resolveFeedIdFromQuery(feedQuery) {
+export class ArticleRequestError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "ArticleRequestError";
+    this.status = 400;
+  }
+}
+
+function resolveFeedIdFromQuery(feedQuery, feeds) {
   const rawValue = String(feedQuery || "").trim();
   if (!rawValue) {
     return "";
   }
 
-  const feeds = await listFeeds();
   const exactUrl = normalizeFeedQueryValue(rawValue);
   const domain = getFeedQueryDomain(rawValue);
   const normalizedName = rawValue.toLowerCase();
@@ -147,6 +159,45 @@ async function resolveFeedIdFromQuery(feedQuery) {
   });
 
   return matchedFeed ? String(matchedFeed.id || "").trim() : "";
+}
+
+export function resolveArticleFeedScope(query = {}, feeds = []) {
+  const hasFeedId = Object.prototype.hasOwnProperty.call(query, "feedId");
+  const hasFeedIds = Object.prototype.hasOwnProperty.call(query, "feedIds");
+  const hasLegacyFeed = Object.prototype.hasOwnProperty.call(query, "feed");
+  const requestedFeedId = String(query.feedId ?? "").trim();
+  const requestedFeedIds = Array.from(new Set(parseArticleQueryList(query.feedIds)));
+  const knownFeedIds = new Set(feeds.map((feed) => String(feed.id || "").trim()).filter(Boolean));
+
+  if (hasFeedId && !requestedFeedId) {
+    throw new ArticleRequestError("Article source scope requires a non-empty feed id.");
+  }
+  if (hasFeedIds && !requestedFeedIds.length) {
+    throw new ArticleRequestError("Article source scope requires at least one feed id.");
+  }
+  if (hasLegacyFeed && !String(query.feed ?? "").trim()) {
+    throw new ArticleRequestError("Article source scope requires a valid feed.");
+  }
+  if (requestedFeedId && !knownFeedIds.has(requestedFeedId)) {
+    throw new ArticleRequestError("Article source scope contains an unknown feed.");
+  }
+  if (requestedFeedIds.some((feedId) => !knownFeedIds.has(feedId))) {
+    throw new ArticleRequestError("Article source scope contains an unknown feed.");
+  }
+
+  const legacyFeedId = hasLegacyFeed ? resolveFeedIdFromQuery(query.feed, feeds) : "";
+  if (hasLegacyFeed && !legacyFeedId) {
+    throw new ArticleRequestError("Article source scope contains an unknown feed.");
+  }
+  const feedId = requestedFeedId || legacyFeedId;
+  const selectedFeedIds = feedId ? [feedId] : requestedFeedIds;
+  return {
+    feedId,
+    feedIds: feedId ? [] : requestedFeedIds,
+    publisherArticleAssociations: selectedFeedIds.length
+      ? getPublisherArticleAssociations(feeds, selectedFeedIds)
+      : [],
+  };
 }
 
 function getArticleQueryMemorySnapshot() {
@@ -266,10 +317,6 @@ export async function listArticles(request, response) {
     } = request.query;
     const pageNumber = Math.max(1, Number(page) || 1);
     const pageSize = Math.min(env.maxArticlePageSize, Math.max(1, Number(limit) || env.maxArticlePageSize));
-    const resolvedFeedId = requestedFeedId
-      ? String(requestedFeedId).trim()
-      : await resolveFeedIdFromQuery(feed);
-    const requestedFeedIds = parseArticleQueryList(feedIds);
     const signalKeywords = SIGNAL_QUERY_KEYWORDS[String(signal || "").trim()] || [];
     const dateFrom = date ? startOfDay(date) : null;
     const dateTo = date ? endOfDay(date) : null;
@@ -283,6 +330,10 @@ export async function listArticles(request, response) {
         "Complete candidate retrieval requires includePagination=true."
       );
     }
+    const feeds = await listFeeds();
+    const feedScope = resolveArticleFeedScope(request.query, feeds);
+    const resolvedFeedId = feedScope.feedId;
+    const requestedFeedIds = feedScope.feedIds;
     const filters = {
       topic,
       feedId: resolvedFeedId || null,
@@ -293,7 +344,10 @@ export async function listArticles(request, response) {
       tag,
       signalKeywords,
       wishlistOnly: String(wishlistOnly || "").trim().toLowerCase() === "true",
-      excludeDuplicates: !includeDuplicates
+      excludeDuplicates: !includeDuplicates,
+      ...(feedScope.publisherArticleAssociations.length ? {
+        publisherArticleAssociations: feedScope.publisherArticleAssociations,
+      } : {}),
     };
 
     const shouldCanonicalDedupe = !includeDuplicates && (requireCompleteCandidates || Boolean(resolvedFeedId || requestedFeedIds.length));
@@ -362,7 +416,7 @@ export async function listArticles(request, response) {
       logArticleQuery("completed", diagnostics);
     }
 
-    const feedsById = new Map((await listFeeds()).map((feed) => [String(feed.id), feed]));
+    const feedsById = new Map(feeds.map((feed) => [String(feed.id), feed]));
     const toDto = (article) => toArticleDto(article, feedsById.get(String(article.feedId)) || {});
     if (request.query.includePagination === "true") {
       const articleDtos = items.map(toDto);
@@ -402,6 +456,10 @@ export async function listArticles(request, response) {
             ? 400
             : 413;
       response.status(status).json({ error: error.message, code: error.code });
+      return;
+    }
+    if (error instanceof ArticleRequestError) {
+      response.status(error.status).json({ error: error.message });
       return;
     }
     response.status(500).json({ error: error?.message || "Failed to load articles" });

@@ -16,6 +16,7 @@ const wishlistMatchesInclude = {
 export function buildArticleWhere(filters = {}) {
   const where = {};
   const andConditions = [];
+  let scopedFeedIds = [];
 
   if (filters.topic) {
     where.topic = filters.topic;
@@ -24,11 +25,40 @@ export function buildArticleWhere(filters = {}) {
   if (filters.archiveFeedScope && Array.isArray(filters.feedIds) && !filters.feedIds.length) {
     where.id = { in: [] };
   } else if (Array.isArray(filters.feedIds) && filters.feedIds.length) {
-    where.feedId = {
-      in: Array.from(new Set(filters.feedIds.map((feedId) => String(feedId || "").trim()).filter(Boolean))),
-    };
+    scopedFeedIds = Array.from(new Set(filters.feedIds.map((feedId) => String(feedId || "").trim()).filter(Boolean)));
+    where.feedId = { in: scopedFeedIds };
   } else if (filters.feedId) {
+    scopedFeedIds = [String(filters.feedId).trim()].filter(Boolean);
     where.feedId = filters.feedId;
+  }
+
+  const publisherAssociations = Array.isArray(filters.publisherArticleAssociations)
+    ? filters.publisherArticleAssociations.filter((association) =>
+      String(association?.canonicalPrefix || "").trim() && String(association?.linkPrefix || "").trim()
+    )
+    : [];
+  if (scopedFeedIds.length && publisherAssociations.length) {
+    delete where.feedId;
+    where.OR = [
+      { feedId: { in: scopedFeedIds } },
+      ...publisherAssociations.flatMap(({ canonicalPrefix, linkPrefix }) => [
+        {
+          AND: [
+            { canonicalLink: { startsWith: canonicalPrefix } },
+            { NOT: { canonicalLink: canonicalPrefix } },
+            { NOT: { OR: [{ canonicalLink: { contains: "%" } }, { canonicalLink: { contains: "/../" } }] } },
+          ],
+        },
+        {
+          AND: [
+            { OR: [{ canonicalLink: "" }, { canonicalLink: null }] },
+            { link: { startsWith: linkPrefix } },
+            { NOT: { link: linkPrefix } },
+            { NOT: { OR: [{ link: { contains: "%" } }, { link: { contains: "/../" } }] } },
+          ],
+        },
+      ]),
+    ];
   }
 
   if (filters.from || filters.to || filters.since) {

@@ -57,6 +57,7 @@ import { assessDiscoveryFeedQuality, shouldApplyDiscoveryFeedQualityGate } from 
 import { filterDefaultFeedRelevanceBeforeGrouping } from "./default-feed-relevance-stream.js?v=20261118-noise-feedback-ux-015";
 import { articleMatchesSearchQuery, reconcileGroupedSourcesForSearch } from "./search-presentation.js?v=20261117-ghana-search-005";
 import { buildNoiseFeedbackRegressionReviewExport } from "./noise-feedback-regression-review-export.js";
+import { articleBelongsToPublisherFeed } from "./publisher-source-association.js";
 
 const PLACEHOLDER_IMAGE = "https://placehold.co/800x450/f3f6fb/9aa7b8?text=No+Image";
 const THEME_STORAGE_KEY = "rss-monitor-theme";
@@ -59272,6 +59273,9 @@ function articleBelongsToSelectedFeed(article, selectedFeed) {
   } else if (selectedResolution.selectedExactUrl && articleInfo.exactFeedUrl === selectedResolution.selectedExactUrl) {
     matched = true;
     matchReason = "feed-url";
+  } else if (articleBelongsToPublisherFeed(article, selectedResolution.selectedFeed)) {
+    matched = true;
+    matchReason = "publisher-article";
   }
 
   debugFeedFilterLog(matched ? "[selected-feed-match]" : "[selected-feed-reject]", {
@@ -59309,7 +59313,12 @@ function articleMatchesSelectedSourceGroup(article, sourceGroup = state.filters.
   }
 
   const feed = resolveFeedByIdentity(article?.feedId);
-  return Boolean(feed && getFeedGroupName(feed) === normalizedSourceGroup);
+  return Boolean(
+    (feed && getFeedGroupName(feed) === normalizedSourceGroup) ||
+    state.feeds.some((candidate) =>
+      getFeedGroupName(candidate) === normalizedSourceGroup && articleBelongsToPublisherFeed(article, candidate)
+    )
+  );
 }
 
 function getGlobalArticleCandidateSource() {

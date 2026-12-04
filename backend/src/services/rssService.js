@@ -12,7 +12,7 @@ import {
   updateArticle
 } from "../database/articleRepository.js";
 import { createPollLog } from "../database/pollLogRepository.js";
-import { listFeeds as listFeedRecords, updateFeed as updateFeedRecord } from "../database/feedRepository.js";
+import { findFeedById, listFeeds as listFeedRecords, updateFeed as updateFeedRecord } from "../database/feedRepository.js";
 import { broadcast } from "./realtimeService.js";
 import { profileCacheService } from "./profileCacheService.js";
 import { articleMatchesSourceRelevanceRule, getSourceRelevanceAssessment } from "./sourceRelevanceService.js";
@@ -59,6 +59,42 @@ const parser = new Parser({
 
 const inFlightFeedSyncs = new Map();
 let allFeedsSyncPromise = null;
+
+function hasSameFeedSourceConfig(left, right) {
+  return Boolean(left && right) &&
+    String(left.id) === String(right.id) &&
+    left.rssUrl === right.rssUrl &&
+    left.sourceType === right.sourceType &&
+    left.isActive !== false && right.isActive !== false;
+}
+
+// A full refresh intentionally snapshots feeds for scheduling. Re-read the
+// source immediately before and after I/O so a queued website configuration
+// cannot write its extracted items into a subsequently edited RSS source.
+export function createFeedSyncSourceGuard({ getFeedById = findFeedById } = {}) {
+  async function current(feed) {
+    const stored = await getFeedById(feed?.id);
+    return stored && stored.isActive !== false ? stored : null;
+  }
+
+  return {
+    async isCurrentSourceConfig(feed) {
+      return hasSameFeedSourceConfig(feed, await current(feed));
+    },
+    async fetchCurrentItems(queuedFeed, fetchItems) {
+      const feed = await current(queuedFeed);
+      if (!feed) return { skipped: true, reason: "missing-or-inactive-source" };
+
+      const items = await fetchItems(feed);
+      const afterFetch = await current(feed);
+      if (!hasSameFeedSourceConfig(feed, afterFetch)) {
+        return { skipped: true, reason: "source-config-changed" };
+      }
+
+      return { feed: afterFetch, items: Array.isArray(items) ? items : [] };
+    },
+  };
+}
 export function createProfileCacheRefreshTrigger({ rebuildAll, onError = console.error }) {
   let activeRefresh = null;
   let requestedGeneration = 0;
@@ -5752,49 +5788,67 @@ function drainThumbnailEnrichmentQueue() {
 async function runFeedSync(feed) {
   const startedAt = new Date();
   let newArticles = 0;
-  const vendorFeedLogLabel = getVendorFeedLogLabel(feed);
+  let activeFeed = feed;
+  let vendorFeedLogLabel = getVendorFeedLogLabel(activeFeed);
 
   try {
-    console.log(`Starting feed sync for ${feed.id} (${feed.name || feed.rssUrl})`);
-    logTrackedVendorWebsiteFeedState(feed, "sync-start");
-    if (vendorFeedLogLabel) {
-      console.log(
-        `[${vendorFeedLogLabel}] source id=${feed.id} name=${feed.name || ""} sourceType=${feed.sourceType || ""} rssUrl=${feed.rssUrl || ""}`
-      );
-    }
-    await updateFeedRecord(feed.id, {
-      lastStatus: "refreshing",
-      lastError: null
-    });
-
-    let resolvedItems = [];
-    if (feed.sourceType === "website") {
-      resolvedItems = await extractWebsiteItems(feed);
-      logTrackedVendorWebsiteFeedState(feed, "post-extract-website-items", {
-        resolvedCount: resolvedItems.length,
+    const sourceGuard = createFeedSyncSourceGuard();
+    const sourceResult = await sourceGuard.fetchCurrentItems(feed, async (currentFeed) => {
+      activeFeed = currentFeed;
+      vendorFeedLogLabel = getVendorFeedLogLabel(activeFeed);
+      console.log(`Starting feed sync for ${activeFeed.id} (${activeFeed.name || activeFeed.rssUrl})`);
+      logTrackedVendorWebsiteFeedState(activeFeed, "sync-start");
+      await updateFeedRecord(activeFeed.id, {
+        lastStatus: "refreshing",
+        lastError: null
       });
-      if (vendorFeedLogLabel) {
-        console.log(`[${vendorFeedLogLabel}] feed_loaded feedId=${feed.id} rssUrl=${feed.rssUrl}`);
+
+      if (activeFeed.sourceType === "website") {
+        const items = await extractWebsiteItems(activeFeed);
+        logTrackedVendorWebsiteFeedState(activeFeed, "post-extract-website-items", {
+          resolvedCount: items.length,
+        });
+        if (vendorFeedLogLabel) {
+          console.log(`[${vendorFeedLogLabel}] feed_loaded feedId=${activeFeed.id} rssUrl=${activeFeed.rssUrl}`);
+        }
+        return items;
       }
-    } else {
-      console.log(`Fetching RSS source ${feed.id} (${feed.rssUrl})`);
-      const rssUrl = isLegacyNotafiliaFeedBurnerUrl(feed.rssUrl)
+
+      console.log(`Fetching RSS source ${activeFeed.id} (${activeFeed.rssUrl})`);
+      const rssUrl = isLegacyNotafiliaFeedBurnerUrl(activeFeed.rssUrl)
         ? NOTAFILIA_OFFICIAL_RSS_URL
-        : feed.rssUrl;
-      if (rssUrl !== feed.rssUrl) {
+        : activeFeed.rssUrl;
+      if (rssUrl !== activeFeed.rssUrl) {
         console.log(`[notafilia][rss] legacy FeedBurner source detected; using official RSS ${rssUrl}`);
       }
       const parsedFeed = await fetchAndParseRss(
         rssUrl,
-        isReserveBankOfAustraliaMediaReleasesFeed(feed) ? { "User-Agent": "curl/8.0" } : {}
+        isReserveBankOfAustraliaMediaReleasesFeed(activeFeed) ? { "User-Agent": "curl/8.0" } : {}
       );
       if (vendorFeedLogLabel) {
-        console.log(`[${vendorFeedLogLabel}] feed_loaded feedId=${feed.id} rssUrl=${rssUrl}`);
+        console.log(`[${vendorFeedLogLabel}] feed_loaded feedId=${activeFeed.id} rssUrl=${rssUrl}`);
       }
-      resolvedItems = Array.isArray(parsedFeed.items) ? parsedFeed.items : [];
+      return Array.isArray(parsedFeed.items) ? parsedFeed.items : [];
+    });
+    if (sourceResult.skipped) {
+      console.warn(`[syncFeed] skipped feedId=${feed?.id || ""} reason=${sourceResult.reason}`);
+      return { feedId: String(feed?.id || ""), newArticles: 0, skipped: sourceResult.reason };
+    }
+    activeFeed = sourceResult.feed;
+    vendorFeedLogLabel = getVendorFeedLogLabel(activeFeed);
+    const resolvedItems = sourceResult.items;
+
+    // The post-I/O guard above must happen before this point: replacement and
+    // ingestion are destructive relative to a source configuration change.
+    console.log(`Starting source application for ${activeFeed.id}`);
+    logTrackedVendorWebsiteFeedState(activeFeed, "post-source-config-guard");
+    if (vendorFeedLogLabel) {
+      console.log(
+        `[${vendorFeedLogLabel}] source id=${activeFeed.id} name=${activeFeed.name || ""} sourceType=${activeFeed.sourceType || ""} rssUrl=${activeFeed.rssUrl || ""}`
+      );
     }
 
-    if (isNotafiliaFeed(feed) && resolvedItems.length === 0) {
+    if (isNotafiliaFeed(activeFeed) && resolvedItems.length === 0) {
       throw new Error(
         `Notafilia returned 0 RSS items. The old FeedBurner URL is obsolete; use ${NOTAFILIA_OFFICIAL_RSS_URL}.`
       );
@@ -5805,40 +5859,47 @@ async function runFeedSync(feed) {
     }
 
     const canReplaceSourceArticles =
-      shouldReplaceArticlesOnSync(feed) &&
+      shouldReplaceArticlesOnSync(activeFeed) &&
       resolvedItems.some(itemHasExplicitPubDate);
 
-    if (shouldReplaceArticlesOnSync(feed) && !canReplaceSourceArticles) {
-      console.warn(`Skipped replacing source articles for ${feed.id}: extracted items have no explicit dates`);
+    // Check again at the application boundary: this is immediately before any
+    // replacement or item ingestion, not merely after the network request.
+    if (!await sourceGuard.isCurrentSourceConfig(activeFeed)) {
+      console.warn(`[syncFeed] skipped feedId=${activeFeed.id} reason=source-config-changed-before-apply`);
+      return { feedId: String(activeFeed.id), newArticles: 0, skipped: "source-config-changed" };
+    }
+
+    if (shouldReplaceArticlesOnSync(activeFeed) && !canReplaceSourceArticles) {
+      console.warn(`Skipped replacing source articles for ${activeFeed.id}: extracted items have no explicit dates`);
     }
 
     if (canReplaceSourceArticles) {
-      const deletedCount = await deleteArticlesByFeedId(feed.id);
-      console.log(`Replaced existing source articles for ${feed.id}: deleted=${deletedCount}`);
-      logTrackedVendorWebsiteFeedState(feed, "post-delete-existing", {
+      const deletedCount = await deleteArticlesByFeedId(activeFeed.id);
+      console.log(`Replaced existing source articles for ${activeFeed.id}: deleted=${deletedCount}`);
+      logTrackedVendorWebsiteFeedState(activeFeed, "post-delete-existing", {
         deletedCount,
       });
     }
 
     for (const item of resolvedItems) {
       try {
-        if (isCuratedGoogleNewsDiscoveryFeed(feed) && !isRecentCuratedGoogleNewsItem(item)) {
+        if (isCuratedGoogleNewsDiscoveryFeed(activeFeed) && !isRecentCuratedGoogleNewsItem(item)) {
           console.log(
-            `Rejected item for feed ${feed.id}: curated-google-news-stale-item title=${JSON.stringify(item?.title || "")}`
+            `Rejected item for feed ${activeFeed.id}: curated-google-news-stale-item title=${JSON.stringify(item?.title || "")}`
           );
           continue;
         }
 
-        let normalized = normalizeItem(feed, item);
+        let normalized = normalizeItem(activeFeed, item);
         if (!normalized) {
-          logTrackedVendorWebsiteFeedState(feed, "normalize-item-null", {
+          logTrackedVendorWebsiteFeedState(activeFeed, "normalize-item-null", {
             itemLink: resolveItemLink(item) || "",
             itemTitle: String(item?.title || ""),
           });
           continue;
         }
 
-        const ingestion = await ingestNormalizedArticle(feed, normalized);
+        const ingestion = await ingestNormalizedArticle(activeFeed, normalized);
         if (!ingestion.accepted) {
           continue;
         }
@@ -5869,7 +5930,7 @@ async function runFeedSync(feed) {
         }
 
         newArticles += 1;
-        console.log(`Stored new article ${result.article.id} for feed ${feed.id}`);
+        console.log(`Stored new article ${result.article.id} for feed ${activeFeed.id}`);
         if (vendorFeedLogLabel) {
           console.log(
             `[${vendorFeedLogLabel}] article_imported articleId=${result.article.id} title=${JSON.stringify(result.article.title || "")} link=${result.article.link || ""}`
@@ -5877,10 +5938,10 @@ async function runFeedSync(feed) {
         }
 
         queueThumbnailEnrichment(result.article, {
-          validatePublisherDate: isGoogleAlertsFeed(feed),
+          validatePublisherDate: isGoogleAlertsFeed(activeFeed),
         });
       } catch (itemError) {
-        console.error(`Article ingestion error for feed ${feed.id}:`, itemError?.stack || itemError);
+        console.error(`Article ingestion error for feed ${activeFeed.id}:`, itemError?.stack || itemError);
         if (vendorFeedLogLabel) {
           console.log(
             `[${vendorFeedLogLabel}] article_error title=${JSON.stringify(item?.title || "")} link=${resolveItemLink(item) || ""} message=${itemError?.message || itemError}`
@@ -5894,7 +5955,7 @@ async function runFeedSync(feed) {
       console.log(`[${vendorFeedLogLabel}] articles_skipped count=${Math.max(0, resolvedItems.length - newArticles)}`);
     }
 
-    const updatedFeed = await updateFeedRecord(feed.id, {
+    const updatedFeed = await updateFeedRecord(activeFeed.id, {
       lastFetchedAt: new Date(),
       lastStatus: "success",
       lastError: null,
@@ -5907,7 +5968,7 @@ async function runFeedSync(feed) {
     // without adding useful operational history to the dashboard.
     if (newArticles > 0) {
       await createPollLog({
-        feedId: feed.id,
+        feedId: activeFeed.id,
         startedAt,
         finishedAt: new Date(),
         status: "success",
@@ -5915,17 +5976,17 @@ async function runFeedSync(feed) {
       });
     }
 
-    console.log(`Feed sync complete for ${feed.id}; inserted ${newArticles} new articles`);
-    return { feedId: String(feed.id), newArticles };
+    console.log(`Feed sync complete for ${activeFeed.id}; inserted ${newArticles} new articles`);
+    return { feedId: String(activeFeed.id), newArticles };
   } catch (error) {
     const errorMessage = getErrorMessage(error);
     if (vendorFeedLogLabel) {
       console.log(
-        `[${vendorFeedLogLabel}] feed_sync_error feedId=${feed.id} rssUrl=${feed.rssUrl} message=${JSON.stringify(errorMessage)}`
+        `[${vendorFeedLogLabel}] feed_sync_error feedId=${activeFeed.id} rssUrl=${activeFeed.rssUrl} message=${JSON.stringify(errorMessage)}`
       );
     }
-    console.error(`Feed sync error for ${feed.id}:`, error?.stack || error);
-    const updatedFeed = await updateFeedRecord(feed.id, {
+    console.error(`Feed sync error for ${activeFeed.id}:`, error?.stack || error);
+    const updatedFeed = await updateFeedRecord(activeFeed.id, {
       lastFetchedAt: new Date(),
       lastStatus: "error",
       lastError: errorMessage,
@@ -5934,7 +5995,7 @@ async function runFeedSync(feed) {
     broadcast("feed:update", { type: "feed:update", feed: updatedFeed });
 
     await createPollLog({
-      feedId: feed.id,
+      feedId: activeFeed.id,
       startedAt,
       finishedAt: new Date(),
       status: "error",
@@ -5942,7 +6003,7 @@ async function runFeedSync(feed) {
       errorMessage
     });
 
-    return { feedId: String(feed.id), newArticles: 0, error: errorMessage };
+    return { feedId: String(activeFeed.id), newArticles: 0, error: errorMessage };
   }
 }
 

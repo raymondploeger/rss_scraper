@@ -118,10 +118,14 @@ export function createArchiveService({ repository, now = () => new Date(), resol
       const search = parseSearch(query.q);
       const searchFingerprint = getSearchFingerprint(search);
       const requestedFeedScope = parseFeedScope(query);
-      const feedIds = await resolveFeedScope(requestedFeedScope);
+      const resolvedFeedScope = await resolveFeedScope(requestedFeedScope);
+      const feedIds = Array.isArray(resolvedFeedScope) ? resolvedFeedScope : resolvedFeedScope?.feedIds;
       if (!Array.isArray(feedIds)) {
         throw new ArchiveRequestError("Archive source scope is invalid.");
       }
+      const publisherArticleAssociations = Array.isArray(resolvedFeedScope?.publisherArticleAssociations)
+        ? resolvedFeedScope.publisherArticleAssociations
+        : [];
       const sourceFingerprint = getSourceFingerprint(requestedFeedScope.scopeKey);
       const cursor = decodeCursor(query.cursor, scope, searchFingerprint, sourceFingerprint);
       const cutoff = new Date(now().getTime() - scope * 24 * 60 * 60 * 1000);
@@ -131,7 +135,11 @@ export function createArchiveService({ repository, now = () => new Date(), resol
         excludeArchiveLinkOnlyPlaceholders: true,
         excludeRetiredGenericAggregateFeeds: true,
         archiveSearch: search,
-        ...(requestedFeedScope.hasScope ? { feedIds: feedIds.map(String), archiveFeedScope: true } : {}),
+        ...(requestedFeedScope.hasScope ? {
+          feedIds: feedIds.map(String),
+          archiveFeedScope: true,
+          ...(publisherArticleAssociations.length ? { publisherArticleAssociations } : {}),
+        } : {}),
       };
       const [items, total] = await Promise.all([
         repository.listArchivePage({ filters, cursor, limit: limit + 1 }),
