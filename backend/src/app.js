@@ -2,8 +2,6 @@ import express from "express";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import axios from "axios";
-import { env } from "./config/env.js";
 import { createNoiseFeedback, deleteNoiseFeedback, getProfileCache, listArchive, listArticles, listNoiseFeedback } from "./controllers/articleController.js";
 import {
   batchImportGoogleAlertsFeeds,
@@ -15,7 +13,7 @@ import {
   updateFeed,
 } from "./controllers/feedController.js";
 import { asyncHandler } from "./utils/asyncHandler.js";
-import { canonicalizeUrl, normalizeText } from "./utils/text.js";
+import { createImageProxy, ImageProxyError } from "./services/imageProxyService.js";
 import { importDmvFeeds } from "./controllers/dmvImportController.js";
 import { listFeeds as listFeedRecords } from "./database/feedRepository.js";
 import { loadDmvCatalog, toDmvCatalogDto } from "./services/dmvCatalogService.js";
@@ -27,11 +25,13 @@ const __dirname = path.dirname(__filename);
 const frontendPath = path.resolve(__dirname, "../../frontend/public");
 const indexPath = path.join(frontendPath, "index.html");
 
-export function createApp() {
+export function createApp(options = {}) {
   const app = express();
+  const imageProxy = options.imageProxy || createImageProxy();
 
   app.use((request, _response, next) => {
-    console.log(request.method, request.url);
+    const loggedUrl = /^\/api\/image\/?$/i.test(request.path) ? "/api/image?url=[redacted]" : request.url;
+    console.log(request.method, loggedUrl);
     next();
   });
 
@@ -86,57 +86,31 @@ export function createApp() {
   app.delete("/api/articles/:articleId/noise-feedback", asyncHandler(deleteNoiseFeedback));
   app.get("/api/noise-feedback", asyncHandler(listNoiseFeedback));
   app.get("/api/image", asyncHandler(async (request, response) => {
-    const targetUrl = normalizeText(request.query.url, "");
-    if (!targetUrl) {
-      response.status(400).json({ error: "Image URL is required." });
-      return;
-    }
-
-    let parsedUrl;
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    const abortOnClose = () => { if (!response.writableEnded) abort(); };
+    request.once("aborted", abort);
+    response.once("close", abortOnClose);
     try {
-      parsedUrl = new URL(canonicalizeUrl(targetUrl));
-    } catch {
-      response.status(400).json({ error: "Invalid image URL." });
-      return;
-    }
-
-    if (!["http:", "https:"].includes(parsedUrl.protocol)) {
-      response.status(400).json({ error: "Unsupported image protocol." });
-      return;
-    }
-
-    console.log(`Image proxy request: ${parsedUrl.toString()}`);
-
-    try {
-      const upstream = await axios.get(parsedUrl.toString(), {
-        responseType: "stream",
-        timeout: env.requestTimeoutMs,
-        maxRedirects: 5,
-        headers: {
-          "User-Agent": "RSS Monitor Dashboard/2.0",
-          Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8"
-        },
-        validateStatus: (status) => status >= 200 && status < 400
-      });
-
-      console.log(`Image proxy upstream status for ${parsedUrl.toString()}: ${upstream.status}`);
-      const contentType = String(upstream.headers["content-type"] || "");
-      console.log(`Image proxy content-type for ${parsedUrl.toString()}: ${contentType || "unknown"}`);
-      if (!contentType.startsWith("image/")) {
-        console.warn(`Image proxy fallback for ${parsedUrl.toString()}: upstream content was not an image`);
-        response.redirect(302, env.placeholderImage);
-        return;
-      }
-
-      response.setHeader("Content-Type", contentType);
+      const image = await imageProxy.fetch(request.query.url, { signal: controller.signal });
+      response.setHeader("Content-Type", image.contentType);
       response.setHeader("Cache-Control", "public, max-age=86400");
-      if (upstream.headers["content-length"]) {
-        response.setHeader("Content-Length", String(upstream.headers["content-length"]));
-      }
-      upstream.data.pipe(response);
+      response.setHeader("Content-Length", String(image.body.length));
+      response.setHeader("X-Content-Type-Options", "nosniff");
+      response.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+      response.status(200).send(image.body);
     } catch (error) {
-      console.error(`Image proxy fallback for ${parsedUrl.toString()}:`, error?.stack || error);
-      response.redirect(302, env.placeholderImage);
+      const status = error instanceof ImageProxyError ? error.status : 502;
+      const message = error instanceof ImageProxyError ? error.message : "Image unavailable.";
+      console.warn(`Image proxy rejected request: ${error?.code || "upstream_failed"}`);
+      if (!response.headersSent) {
+        response.setHeader("Cache-Control", "no-store");
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        response.status(status).json({ error: message });
+      }
+    } finally {
+      request.removeListener("aborted", abort);
+      response.removeListener("close", abortOnClose);
     }
   }));
 
