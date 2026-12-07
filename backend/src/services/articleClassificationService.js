@@ -596,10 +596,11 @@ export function classifyArticleForIngest({
 } = {}) {
   const titleText = normalize(title);
   const localArticleText = normalize([title, contentSnippet].join(" "));
+  // URLs often contain topical slugs unrelated to the article's actual subject.
+  // They must not create classifications or profile signals without local text.
   const text = normalize([
     title,
     contentSnippet,
-    link,
   ].join(" "));
   const sourceText = normalize([source, feedName].join(" "));
   const normalizedKeywords = Array.isArray(keywords) ? keywords : [];
