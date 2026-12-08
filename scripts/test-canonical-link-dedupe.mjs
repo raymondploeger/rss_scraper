@@ -108,15 +108,24 @@ const apiCandidates = [
   { id: "title-fallback-a", title: "No canonical title", canonicalLink: "", pubDate: new Date("2025-12-31") },
   { id: "title-fallback-b", title: "No canonical title", canonicalLink: "", pubDate: new Date("2025-12-30") },
   { id: "whitespace-canonical", title: "Whitespace canonical falls back to title", canonicalLink: "   ", pubDate: new Date("2025-12-29") },
+  { id: "whitespace-link-a", title: "Whitespace links stay distinct", canonicalLink: " ", link: "https://example.test/link-a", pubDate: new Date("2025-12-28") },
+  { id: "whitespace-link-b", title: "Whitespace links stay distinct", canonicalLink: "", link: "https://example.test/link-b", pubDate: new Date("2025-12-27") },
+  { id: "same-link-a", title: "First link title", canonicalLink: "", link: "https://example.test/shared-link", pubDate: new Date("2025-12-26") },
+  { id: "same-link-b", title: "Second link title", canonicalLink: " ", link: "https://example.test/shared-link", pubDate: new Date("2025-12-25") },
+  { id: "id-only-a", title: "ID fallback title", canonicalLink: "", link: "", pubDate: new Date("2025-12-24") },
+  { id: "id-only-b", title: "ID fallback title", canonicalLink: " ", link: "", pubDate: new Date("2025-12-23") },
+  { id: "id-only-a", title: "Repeated ID fallback title", canonicalLink: "", link: "", pubDate: new Date("2025-12-22") },
 ];
 const apiResult = await listCanonicalDedupedArticles({}, {
   complete: true,
   prisma: { article: { findMany: async () => apiCandidates } },
 });
+const expectedApiIds = ["same-title-a", "same-title-b", "title-fallback-a", "title-fallback-b", "whitespace-canonical", "whitespace-link-a", "whitespace-link-b", "same-link-a", "id-only-a", "id-only-b"];
 assert.deepEqual(
   apiResult.items.map((article) => article.id),
-  ["same-title-a", "same-title-b", "title-fallback-a", "whitespace-canonical"],
-  "API dedupe must use canonical URL first and title only without a canonical URL"
+  expectedApiIds,
+  "API dedupe must use canonical URL, then link, then ID; equal titles never collapse distinct articles"
 );
+assert.equal(apiResult.total, expectedApiIds.length, "the complete API result total must match all retained identity-distinct articles");
 
-process.stdout.write(`${JSON.stringify({ status: "passed", checks: 17 })}\n`);
+process.stdout.write(`${JSON.stringify({ status: "passed" })}\n`);

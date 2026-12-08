@@ -540,20 +540,84 @@ function matchesTerm(text, term) {
   return text.includes(normalizedTerm);
 }
 
-function scoreRule(text, sourceText, rule, localArticleText = text) {
-  const contentScore = rule.terms.reduce((score, term) => score + (matchesTerm(text, term) ? 1 : 0), 0)
-    + (rule.conditionalTerms || []).reduce((score, { term, corroboratingTerms = [] }) => (
-      matchesTerm(localArticleText, term) && corroboratingTerms.some((corroboratingTerm) => matchesTerm(localArticleText, corroboratingTerm))
+function matchedInputFields(term, fields, combinedText, combinedField) {
+  const matches = fields
+    .filter(({ text }) => matchesTerm(text, term))
+    .map(({ name }) => name);
+  return matches.length ? matches : (matchesTerm(combinedText, term) ? [combinedField] : []);
+}
+
+function evaluateRule(text, sourceText, rule, localArticleText = text, evidenceFields = null) {
+  const contributions = evidenceFields ? [] : null;
+  const rejectedConditions = evidenceFields ? [] : null;
+  const contentScore = rule.terms.reduce((score, term) => {
+    if (!matchesTerm(text, term)) return score;
+    if (contributions) {
+      contributions.push({
+        kind: "local_text",
+        term,
+        inputFields: matchedInputFields(term, evidenceFields.local, text, "combined_local"),
+        contribution: 1,
+      });
+    }
+    return score + 1;
+  }, 0) + (rule.conditionalTerms || []).reduce((score, { term, corroboratingTerms = [] }) => {
+    if (!evidenceFields) {
+      return matchesTerm(localArticleText, term) && corroboratingTerms.some((corroboratingTerm) => matchesTerm(localArticleText, corroboratingTerm))
         ? score + 1
-        : score
-    ), 0);
-  const sourceScore = (rule.sourceTerms || []).reduce(
-    (score, term) => score + (matchesTerm(sourceText, term) ? 1 : 0),
-    0
-  );
+        : score;
+    }
+    const triggerFields = matchedInputFields(term, evidenceFields?.local || [], localArticleText, "combined_local");
+    const corroboratingEvidence = corroboratingTerms
+      .map((corroboratingTerm) => ({
+        term: corroboratingTerm,
+        inputFields: matchedInputFields(corroboratingTerm, evidenceFields?.local || [], localArticleText, "combined_local"),
+      }))
+      .filter(({ inputFields }) => inputFields.length);
+    if (matchesTerm(localArticleText, term) && corroboratingEvidence.length) {
+      if (contributions) {
+        contributions.push({
+          kind: "conditional_local_text",
+          term,
+          inputFields: triggerFields,
+          corroboratingEvidence,
+          contribution: 1,
+        });
+      }
+      return score + 1;
+    }
+    if (rejectedConditions && triggerFields.length) {
+      rejectedConditions.push({
+        term,
+        inputFields: triggerFields,
+        reason: "missing_local_corroboration",
+      });
+    }
+    return score;
+  }, 0);
+  const sourceScore = (rule.sourceTerms || []).reduce((score, term) => {
+    if (!matchesTerm(sourceText, term)) return score;
+    if (contributions) {
+      contributions.push({
+        kind: "approved_source_exception",
+        term,
+        inputFields: matchedInputFields(term, evidenceFields.source, sourceText, "combined_source"),
+        contribution: 1,
+      });
+    }
+    return score + 1;
+  }, 0);
   const score = contentScore + sourceScore;
   const minScore = sourceScore > 0 ? 1 : Number(rule.minScore || 1);
-  return score >= minScore ? score : 0;
+  return {
+    score: score >= minScore ? score : 0,
+    contributions,
+    rejectedConditions,
+  };
+}
+
+function scoreRule(text, sourceText, rule, localArticleText = text) {
+  return evaluateRule(text, sourceText, rule, localArticleText).score;
 }
 
 function hasKeywordDomainMatch(keywords, rule) {
@@ -585,7 +649,8 @@ function pickTopic(currentTopic, matchedRules, sourceText) {
   return currentTopic || "General";
 }
 
-export function classifyArticleForIngest({
+function classifyArticle(input = {}, includeProvenance = false) {
+  const {
   title = "",
   contentSnippet = "",
   topic = "",
@@ -593,8 +658,9 @@ export function classifyArticleForIngest({
   feedName = "",
   link = "",
   keywords = [],
-} = {}) {
+  } = input;
   const titleText = normalize(title);
+  const contentSnippetText = normalize(contentSnippet);
   const localArticleText = normalize([title, contentSnippet].join(" "));
   // URLs often contain topical slugs unrelated to the article's actual subject.
   // They must not create classifications or profile signals without local text.
@@ -604,11 +670,27 @@ export function classifyArticleForIngest({
   ].join(" "));
   const sourceText = normalize([source, feedName].join(" "));
   const normalizedKeywords = Array.isArray(keywords) ? keywords : [];
-  const matchedRules = CLASSIFICATION_RULES
-    .map((rule) => ({ rule, score: scoreRule(text, sourceText, rule, localArticleText) }))
+  const evidenceFields = includeProvenance ? {
+    local: [
+      { name: "title", text: titleText },
+      { name: "contentSnippet", text: contentSnippetText },
+    ],
+    source: [
+      { name: "source", text: normalize(source) },
+      { name: "feedName", text: normalize(feedName) },
+    ],
+  } : null;
+  const ruleEntries = CLASSIFICATION_RULES
+    .map((rule) => {
+      const evaluation = includeProvenance
+        ? evaluateRule(text, sourceText, rule, localArticleText, evidenceFields)
+        : { score: scoreRule(text, sourceText, rule, localArticleText) };
+      return { rule, ...evaluation };
+    });
+  const matchedEntries = ruleEntries
     .filter((entry) => entry.score > 0)
-    .sort((left, right) => right.score - left.score)
-    .map((entry) => entry.rule);
+    .sort((left, right) => right.score - left.score);
+  const matchedRules = matchedEntries.map((entry) => entry.rule);
 
   const semanticTags = Array.from(new Set(matchedRules.flatMap((rule) => rule.tags)));
   const keywordDomainRules = CLASSIFICATION_RULES.filter((rule) => hasKeywordDomainMatch(normalizedKeywords, rule));
@@ -616,23 +698,102 @@ export function classifyArticleForIngest({
     ...matchedRules.flatMap((rule) => rule.domains || []),
     ...keywordDomainRules.flatMap((rule) => rule.domains || []),
   ]));
+  const profileSignalEvidence = includeProvenance ? [] : null;
   const profileSignals = Array.from(new Set(matchedRules.flatMap((rule) => {
     if (Array.isArray(rule.profileSignalTitleTerms) && rule.profileSignalTitleTerms.length) {
       const matchesTitle = rule.profileSignalTitleTerms.some((term) => matchesTerm(titleText, term));
       const matchesContent = (rule.profileSignalContentTerms || [])
         .some((term) => matchesTerm(text, term));
-      return matchesTitle || matchesContent
+      const includedSignals = matchesTitle || matchesContent
         ? rule.profileSignals || []
         : (rule.profileSignals || []).filter((profileId) => profileId !== "border_control");
+      if (includeProvenance) {
+        (rule.profileSignals || []).forEach((profileId) => {
+          profileSignalEvidence.push({
+            ruleId: rule.id,
+            profileId,
+            included: includedSignals.includes(profileId),
+            gate: profileId === "border_control" ? "restricted_border_control" : "rule_match",
+            titleEvidence: rule.profileSignalTitleTerms
+              .filter((term) => matchesTerm(titleText, term))
+              .map((term) => ({ term, inputFields: ["title"] })),
+            contentEvidence: (rule.profileSignalContentTerms || [])
+              .filter((term) => matchesTerm(text, term))
+              .map((term) => ({ term, inputFields: matchedInputFields(term, evidenceFields.local, text, "combined_local") })),
+          });
+        });
+      }
+      return includedSignals;
+    }
+    if (includeProvenance) {
+      (rule.profileSignals || []).forEach((profileId) => profileSignalEvidence.push({
+        ruleId: rule.id,
+        profileId,
+        included: true,
+        gate: "rule_match",
+      }));
     }
     return rule.profileSignals || [];
   })));
 
-  return {
+  const classification = {
     topic: pickTopic(topic, matchedRules, sourceText),
     semanticTags,
     domains,
     profileSignals,
     classifications: matchedRules.map((rule) => rule.id),
   };
+  if (!includeProvenance) return classification;
+
+  const topicDecision = (() => {
+    const normalizedTopic = normalize(topic).trim();
+    const banknoteRule = matchedRules.find((rule) => rule.id === "banknotes");
+    const sourceEvidence = (banknoteRule?.sourceTerms || [])
+      .filter((term) => matchesTerm(sourceText, term))
+      .map((term) => ({
+        term,
+        inputFields: matchedInputFields(term, evidenceFields.source, sourceText, "combined_source"),
+      }));
+    const currentTopicMatchesBanknotes = normalizedTopic === "banknotes";
+    const banknoteTopicEvidence = { sourceEvidence, currentTopicMatchesBanknotes };
+    if (banknoteRule && (sourceEvidence.length || currentTopicMatchesBanknotes)) {
+      return { kind: "banknotes_source_or_current_topic", ruleId: "banknotes", ...banknoteTopicEvidence };
+    }
+    const strongest = matchedRules.find((rule) => rule.topic);
+    if (strongest) return { kind: "matched_topic", ruleId: strongest.id };
+    if (normalizedTopic && !GENERIC_SOURCE_TOPICS.has(normalizedTopic)) return { kind: "retained_current_topic" };
+    return { kind: "fallback_current_or_general" };
+  })();
+
+  return {
+    ...classification,
+    provenance: {
+      rules: matchedEntries.map(({ rule, score, contributions }) => ({
+        ruleId: rule.id,
+        score,
+        contributions,
+      })),
+      rejectedConditions: ruleEntries.flatMap(({ rule, rejectedConditions = [] }) =>
+        rejectedConditions.map((condition) => ({ ruleId: rule.id, ...condition }))),
+      keywordDomainOnly: keywordDomainRules.flatMap((rule) => (rule.keywordDomainTerms || [])
+        .filter((term) => normalizedKeywords.some((keyword) => normalize(keyword).trim() === normalize(term).trim()))
+        .map((term) => ({
+          ruleId: rule.id,
+          term,
+          inputFields: ["keywords"],
+          contribution: 0,
+          domains: rule.domains || [],
+        }))),
+      profileSignals: profileSignalEvidence,
+      topic: { result: classification.topic, ...topicDecision },
+    },
+  };
+}
+
+export function classifyArticleForIngest(input = {}) {
+  return classifyArticle(input);
+}
+
+export function explainArticleClassification(input = {}) {
+  return classifyArticle(input, true);
 }

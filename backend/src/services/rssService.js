@@ -4636,7 +4636,7 @@ function decodeOfsEmbeddedJsonString(value) {
   }
 }
 
-async function extractOfsSecurityPrintingInsightItems(feed, html) {
+async function extractOfsSecurityPrintingInsightItems(feed, html, dependencies = {}) {
   // OFS renders the listing data inside an escaped JSON payload. The generic
   // anchor extractor only sees global navigation cards rather than Insights.
   const payload = String(html || "").replace(/&quot;/g, '"');
@@ -4660,7 +4660,8 @@ async function extractOfsSecurityPrintingInsightItems(feed, html) {
       continue;
     }
 
-    const validated = await validateWebsiteArticleCandidate(canonicalLink, listedTitle).catch((error) => {
+    const validateCandidate = dependencies.validateWebsiteArticleCandidate || validateWebsiteArticleCandidate;
+    const validated = await validateCandidate(canonicalLink, listedTitle).catch((error) => {
       console.warn(`OFS Insight validation failed for ${canonicalLink}:`, error?.message || error);
       return null;
     });
@@ -4852,7 +4853,7 @@ async function extractMuehlbauerNewsItems(feed, $, pageUrl) {
   return items;
 }
 
-async function extractWebsiteItems(feed) {
+export async function extractWebsiteItems(feed, dependencies = {}) {
   console.log(`Parsing website source ${feed.id} (${feed.rssUrl})`);
 
   if (isPpgTeslinNewsroomFeed(feed)) {
@@ -4862,14 +4863,14 @@ async function extractWebsiteItems(feed) {
     return items;
   }
 
-  const response = await fetchWebsiteHtml(feed.rssUrl);
+  const response = await fetchWebsiteHtml(feed.rssUrl, 0, dependencies);
   const html = String(response.data || "");
   const $ = cheerio.load(html);
   const fetchedUrl = response.request?.res?.responseUrl || feed.rssUrl;
 
   if (isOfsSecurityPrintingInsightsFeed(feed)) {
     console.log(`Using dedicated website extractor: ofs-security-printing-insights for source ${feed.id}`);
-    const items = await extractOfsSecurityPrintingInsightItems(feed, html);
+    const items = await extractOfsSecurityPrintingInsightItems(feed, html, dependencies);
     console.log(`Extracted ${items.length} candidate website items for source ${feed.id}`);
     return items;
   }
@@ -5167,7 +5168,8 @@ async function extractWebsiteItems(feed) {
       continue;
     }
 
-    const validated = await validateWebsiteArticleCandidate(link, text).catch((error) => {
+    const validateCandidate = dependencies.validateWebsiteArticleCandidate || validateWebsiteArticleCandidate;
+    const validated = await validateCandidate(link, text).catch((error) => {
       console.warn(`Website article validation failed for ${link}:`, error?.message || error);
       return null;
     });
@@ -5208,9 +5210,10 @@ async function extractWebsiteItems(feed) {
   return items;
 }
 
-async function fetchWebsiteHtml(url, attempt = 0) {
+async function fetchWebsiteHtml(url, attempt = 0, dependencies = {}) {
   try {
-    return await axios.get(url, {
+    const httpClient = dependencies.httpClient || axios;
+    return await httpClient.get(url, {
       timeout: env.requestTimeoutMs,
       responseType: "text",
       maxRedirects: 5,
@@ -5224,15 +5227,16 @@ async function fetchWebsiteHtml(url, attempt = 0) {
     });
   } catch (error) {
     if (attempt < env.scrapeRetryAttempts) {
-      return fetchWebsiteHtml(url, attempt + 1);
+      return fetchWebsiteHtml(url, attempt + 1, dependencies);
     }
 
     throw error;
   }
 }
 
-async function fetchAndParseRss(url, headers = {}) {
-  const response = await axios.get(url, {
+export async function fetchAndParseRss(url, headers = {}, dependencies = {}) {
+  const httpClient = dependencies.httpClient || axios;
+  const response = await httpClient.get(url, {
     timeout: env.requestTimeoutMs,
     responseType: "text",
     maxRedirects: 5,
@@ -5785,26 +5789,39 @@ function drainThumbnailEnrichmentQueue() {
   }
 }
 
-async function runFeedSync(feed) {
-  const startedAt = new Date();
+export async function runFeedSync(feed, dependencies = {}) {
+  const now = dependencies.now || (() => new Date());
+  const getFeedById = dependencies.getFeedById || findFeedById;
+  const updateFeed = dependencies.updateFeed || updateFeedRecord;
+  const fetchRss = dependencies.fetchAndParseRss || fetchAndParseRss;
+  const extractWebsite = dependencies.extractWebsiteItems || extractWebsiteItems;
+  const deleteSourceArticles = dependencies.deleteArticlesByFeedId || deleteArticlesByFeedId;
+  const normalize = dependencies.normalizeItem || normalizeItem;
+  const ingest = dependencies.ingestNormalizedArticle || ingestNormalizedArticle;
+  const matchWishlistSignals = dependencies.matchAndStoreArticleWishlistSignals || matchAndStoreArticleWishlistSignals;
+  const createLog = dependencies.createPollLog || createPollLog;
+  const publish = dependencies.broadcast || broadcast;
+  const queueThumbnail = dependencies.queueThumbnailEnrichment || queueThumbnailEnrichment;
+  const sourceGuard = dependencies.sourceGuard || createFeedSyncSourceGuard({ getFeedById });
+  const startedAt = now();
   let newArticles = 0;
+  let itemProcessingFailureCount = 0;
   let activeFeed = feed;
   let vendorFeedLogLabel = getVendorFeedLogLabel(activeFeed);
 
   try {
-    const sourceGuard = createFeedSyncSourceGuard();
     const sourceResult = await sourceGuard.fetchCurrentItems(feed, async (currentFeed) => {
       activeFeed = currentFeed;
       vendorFeedLogLabel = getVendorFeedLogLabel(activeFeed);
       console.log(`Starting feed sync for ${activeFeed.id} (${activeFeed.name || activeFeed.rssUrl})`);
       logTrackedVendorWebsiteFeedState(activeFeed, "sync-start");
-      await updateFeedRecord(activeFeed.id, {
+      await updateFeed(activeFeed.id, {
         lastStatus: "refreshing",
         lastError: null
       });
 
       if (activeFeed.sourceType === "website") {
-        const items = await extractWebsiteItems(activeFeed);
+        const items = await extractWebsite(activeFeed);
         logTrackedVendorWebsiteFeedState(activeFeed, "post-extract-website-items", {
           resolvedCount: items.length,
         });
@@ -5821,7 +5838,7 @@ async function runFeedSync(feed) {
       if (rssUrl !== activeFeed.rssUrl) {
         console.log(`[notafilia][rss] legacy FeedBurner source detected; using official RSS ${rssUrl}`);
       }
-      const parsedFeed = await fetchAndParseRss(
+      const parsedFeed = await fetchRss(
         rssUrl,
         isReserveBankOfAustraliaMediaReleasesFeed(activeFeed) ? { "User-Agent": "curl/8.0" } : {}
       );
@@ -5874,7 +5891,7 @@ async function runFeedSync(feed) {
     }
 
     if (canReplaceSourceArticles) {
-      const deletedCount = await deleteArticlesByFeedId(activeFeed.id);
+      const deletedCount = await deleteSourceArticles(activeFeed.id);
       console.log(`Replaced existing source articles for ${activeFeed.id}: deleted=${deletedCount}`);
       logTrackedVendorWebsiteFeedState(activeFeed, "post-delete-existing", {
         deletedCount,
@@ -5890,7 +5907,7 @@ async function runFeedSync(feed) {
           continue;
         }
 
-        let normalized = normalizeItem(activeFeed, item);
+        let normalized = normalize(activeFeed, item);
         if (!normalized) {
           logTrackedVendorWebsiteFeedState(activeFeed, "normalize-item-null", {
             itemLink: resolveItemLink(item) || "",
@@ -5899,7 +5916,7 @@ async function runFeedSync(feed) {
           continue;
         }
 
-        const ingestion = await ingestNormalizedArticle(activeFeed, normalized);
+        const ingestion = await ingest(activeFeed, normalized);
         if (!ingestion.accepted) {
           continue;
         }
@@ -5910,14 +5927,20 @@ async function runFeedSync(feed) {
         );
 
         const result = ingestion.result;
-        const wishlistMatches = await matchAndStoreArticleWishlistSignals(result.article);
+        // Persistence has already happened when ingestion reports a created row.
+        // Count it before optional downstream enrichment so an enrichment failure
+        // cannot under-report a successfully stored article.
+        if (result.created) {
+          newArticles += 1;
+        }
+        const wishlistMatches = await matchWishlistSignals(result.article);
         if (wishlistMatches.length) {
           result.article.wishlistMatches = wishlistMatches.map((match) => ({
             confidence: match.confidence,
             matchedTerms: match.matchedTerms,
             imageCandidate: match.imageCandidate,
           }));
-          broadcast("article:update", { type: "article:update", article: result.article });
+          publish("article:update", { type: "article:update", article: result.article });
         }
         if (!result.created) {
           if (vendorFeedLogLabel) {
@@ -5925,11 +5948,10 @@ async function runFeedSync(feed) {
               `[${vendorFeedLogLabel}] article_skipped_existing articleId=${normalized.id} title=${JSON.stringify(normalized.title || "")} link=${normalized.link || ""}`
             );
           }
-          queueThumbnailEnrichment(result.article);
+          queueThumbnail(result.article);
           continue;
         }
 
-        newArticles += 1;
         console.log(`Stored new article ${result.article.id} for feed ${activeFeed.id}`);
         if (vendorFeedLogLabel) {
           console.log(
@@ -5937,10 +5959,11 @@ async function runFeedSync(feed) {
           );
         }
 
-        queueThumbnailEnrichment(result.article, {
+        queueThumbnail(result.article, {
           validatePublisherDate: isGoogleAlertsFeed(activeFeed),
         });
       } catch (itemError) {
+        itemProcessingFailureCount += 1;
         console.error(`Article ingestion error for feed ${activeFeed.id}:`, itemError?.stack || itemError);
         if (vendorFeedLogLabel) {
           console.log(
@@ -5950,27 +5973,31 @@ async function runFeedSync(feed) {
       }
     }
 
+    if (itemProcessingFailureCount > 0) {
+      throw new Error(`Item processing failed for ${itemProcessingFailureCount} item${itemProcessingFailureCount === 1 ? "" : "s"}`);
+    }
+
     if (vendorFeedLogLabel) {
       console.log(`[${vendorFeedLogLabel}] articles_imported count=${newArticles}`);
       console.log(`[${vendorFeedLogLabel}] articles_skipped count=${Math.max(0, resolvedItems.length - newArticles)}`);
     }
 
-    const updatedFeed = await updateFeedRecord(activeFeed.id, {
-      lastFetchedAt: new Date(),
+    const updatedFeed = await updateFeed(activeFeed.id, {
+      lastFetchedAt: now(),
       lastStatus: "success",
       lastError: null,
       lastInsertedCount: newArticles
     });
-    broadcast("feed:update", { type: "feed:update", feed: updatedFeed });
+    publish("feed:update", { type: "feed:update", feed: updatedFeed });
 
     // Retain poll logs for failures and meaningful ingestion wins.
     // Successful zero-insert polls are extremely frequent and can exhaust database storage
     // without adding useful operational history to the dashboard.
     if (newArticles > 0) {
-      await createPollLog({
+      await createLog({
         feedId: activeFeed.id,
         startedAt,
-        finishedAt: new Date(),
+        finishedAt: now(),
         status: "success",
         newArticles
       });
@@ -5986,24 +6013,24 @@ async function runFeedSync(feed) {
       );
     }
     console.error(`Feed sync error for ${activeFeed.id}:`, error?.stack || error);
-    const updatedFeed = await updateFeedRecord(activeFeed.id, {
-      lastFetchedAt: new Date(),
+    const updatedFeed = await updateFeed(activeFeed.id, {
+      lastFetchedAt: now(),
       lastStatus: "error",
       lastError: errorMessage,
       lastInsertedCount: newArticles
     });
-    broadcast("feed:update", { type: "feed:update", feed: updatedFeed });
+    publish("feed:update", { type: "feed:update", feed: updatedFeed });
 
-    await createPollLog({
+    await createLog({
       feedId: activeFeed.id,
       startedAt,
-      finishedAt: new Date(),
+      finishedAt: now(),
       status: "error",
-      newArticles: 0,
+      newArticles,
       errorMessage
     });
 
-    return { feedId: String(activeFeed.id), newArticles: 0, error: errorMessage };
+    return { feedId: String(activeFeed.id), newArticles, error: errorMessage };
   }
 }
 

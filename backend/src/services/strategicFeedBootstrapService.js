@@ -841,35 +841,36 @@ export async function retireExactGenericAggregateFeeds({
   return { retired, failed };
 }
 
-export async function ensureStrategicFeeds() {
-  let created = 0;
-  let updated = 0;
-  let skipped = 0;
-  let failed = 0;
+export async function retireStrategicFeeds({
+  definitions = RETIRED_STRATEGIC_FEEDS,
+  findFeedByRssUrl: findByRssUrl = findFeedByRssUrl,
+  updateFeedRecord: updateRecord = updateFeedRecord,
+  deleteArticlesByFeedId: deleteByFeedId = deleteArticlesByFeedId,
+} = {}) {
   let retired = 0;
-  const feedsNeedingInitialSync = [];
+  let failed = 0;
 
-  const exactGenericRetirement = await retireExactGenericAggregateFeeds();
-  retired += exactGenericRetirement.retired;
-  failed += exactGenericRetirement.failed;
-
-  for (const definition of RETIRED_STRATEGIC_FEEDS) {
+  for (const definition of definitions) {
     try {
-      const existingByUrl = definition.rssUrl
-        ? await findFeedByRssUrl(definition.rssUrl)
-        : null;
-      const existing = existingByUrl || await findFeedByName(definition.name);
-      if (!existing || existing.isActive === false) {
+      if (!definition || typeof definition.name !== "string" || definition.name.length === 0
+        || typeof definition.rssUrl !== "string" || definition.rssUrl.length === 0) {
+        failed += 1;
+        console.error("[strategic-feeds] Failed to retire incomplete strategic feed definition");
+        continue;
+      }
+      const existing = await findByRssUrl(definition.rssUrl);
+      if (!existing || existing.name !== definition.name || existing.rssUrl !== definition.rssUrl
+        || existing.isActive === false) {
         continue;
       }
 
-      await updateFeedRecord(existing.id, {
+      await updateRecord(existing.id, {
         isActive: false,
         lastStatus: "idle",
         lastError: null,
       });
       if (definition.purgeArticles === true) {
-        const deletedArticles = await deleteArticlesByFeedId(existing.id);
+        const deletedArticles = await deleteByFeedId(existing.id);
         console.log(
           `[strategic-feeds] retired name=${definition.name} purgedArticles=${deletedArticles}`
         );
@@ -883,6 +884,25 @@ export async function ensureStrategicFeeds() {
       );
     }
   }
+
+  return { retired, failed };
+}
+
+export async function ensureStrategicFeeds() {
+  let created = 0;
+  let updated = 0;
+  let skipped = 0;
+  let failed = 0;
+  let retired = 0;
+  const feedsNeedingInitialSync = [];
+
+  const exactGenericRetirement = await retireExactGenericAggregateFeeds();
+  retired += exactGenericRetirement.retired;
+  failed += exactGenericRetirement.failed;
+
+  const strategicRetirement = await retireStrategicFeeds();
+  retired += strategicRetirement.retired;
+  failed += strategicRetirement.failed;
 
   for (const definition of PHASE_ONE_STRATEGIC_FEEDS) {
     try {

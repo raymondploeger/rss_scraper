@@ -5,8 +5,16 @@ import { fileURLToPath } from "url";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const envFilePath = path.resolve(__dirname, "../../.env");
+const OFFLINE_DATABASE_URL = "postgresql://offline:offline@127.0.0.1:9/rss_scraper_offline?connect_timeout=1";
+const offlineTestMode = process.env.NODE_ENV === "test" && process.env.RSS_SCRAPER_OFFLINE_TEST === "1";
 
-dotenv.config({ path: envFilePath });
+if (offlineTestMode) {
+  if (process.env.DATABASE_URL !== OFFLINE_DATABASE_URL) {
+    throw new Error("Offline test mode requires the fixed safe DATABASE_URL");
+  }
+} else {
+  dotenv.config({ path: envFilePath });
+}
 
 const toNumber = (value, fallback) => {
   const parsed = Number(value);

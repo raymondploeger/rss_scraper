@@ -12,6 +12,8 @@ export const DISCOVERY_FEED_QUALITY_PREVIEW_LIMIT = 20;
 export const DISCOVERY_FEED_QUALITY_EXACT_TARGET_URLS = Object.freeze({
   OVD: "https://www.google.com/alerts/feeds/08517052598424393837/16541274970187058676",
   "Security Features": "https://www.google.com/alerts/feeds/08517052598424393837/1632750707624179991",
+  banknotes: "https://www.google.com/alerts/feeds/08517052598424393837/4709615512518094396",
+  passports: "https://www.google.com/alerts/feeds/08517052598424393837/15369511965726592986",
 });
 
 export function selectedDiscoveryFeedQualityTargets(selectedFeeds) {
@@ -32,27 +34,41 @@ export function discoveryFeedQualityTargetWhere(selectedFeeds) {
   return {
     OR: targets.map((name) => ({
       name,
-      rssUrl: exactTargetUrlForSelection(targets, name)
-        || { startsWith: "https://www.google.com/alerts/feeds/" },
+      rssUrl: DISCOVERY_FEED_QUALITY_EXACT_TARGET_URLS[name],
     })),
   };
 }
 
-function exactTargetUrlForSelection(targets, name) {
-  // The all-target maintenance run retains its historic Google Alert prefix
-  // scope for Security Features. Its named selector is intentionally stricter.
-  if (name === "Security Features" && targets.length !== 1) return undefined;
-  return DISCOVERY_FEED_QUALITY_EXACT_TARGET_URLS[name];
+function isNonBlankString(value) {
+  return typeof value === "string" && value !== "";
 }
 
-function exactPlanTargetUrlForSelection(targets, name) {
-  return name === "Security Features" && targets.length === 1
-    ? DISCOVERY_FEED_QUALITY_EXACT_TARGET_URLS[name]
-    : undefined;
-}
+function coherentFeedIdentity(article) {
+  const nestedFeed = article?.feed;
+  const useFlatIdentity = nestedFeed === undefined || nestedFeed === null;
+  const identity = useFlatIdentity
+    ? { name: article?.feedName, rssUrl: article?.feedRssUrl }
+    : nestedFeed;
 
-function feedNameOf(article) {
-  return String(article?.feed?.name || article?.feedName || "Unknown");
+  if (
+    !identity
+    || typeof identity !== "object"
+    || Array.isArray(identity)
+    || !isNonBlankString(identity.name)
+    || !isNonBlankString(identity.rssUrl)
+  ) {
+    return null;
+  }
+
+  if (!useFlatIdentity) {
+    for (const [alias, value] of [["name", article?.feedName], ["rssUrl", article?.feedRssUrl]]) {
+      if (value !== undefined && (!isNonBlankString(value) || value !== identity[alias])) {
+        return null;
+      }
+    }
+  }
+
+  return { name: identity.name, rssUrl: identity.rssUrl };
 }
 
 function hasProtectedRelation(article) {
@@ -72,11 +88,11 @@ function discoveryQualityText(article) {
 export function buildDiscoveryFeedQualityCleanupPlan(snapshot = [], { selectedFeeds } = {}) {
   const targets = selectedDiscoveryFeedQualityTargets(selectedFeeds);
   const selectedTargetNames = new Set(targets);
-  const selectedSnapshot = snapshot.filter((article) => {
-    const feedName = feedNameOf(article);
-    if (!selectedTargetNames.has(feedName)) return false;
-    const exactUrl = exactPlanTargetUrlForSelection(targets, feedName);
-    return !exactUrl || article?.feed?.rssUrl === exactUrl || article?.feedRssUrl === exactUrl;
+  const selectedSnapshot = snapshot.flatMap((article) => {
+    const identity = coherentFeedIdentity(article);
+    if (!identity || !selectedTargetNames.has(identity.name)) return [];
+    if (identity.rssUrl !== DISCOVERY_FEED_QUALITY_EXACT_TARGET_URLS[identity.name]) return [];
+    return [{ article, identity }];
   });
   const snapshotByFeed = Object.fromEntries(targets.map((name) => [name, 0]));
   const rejectedByFeed = Object.fromEntries(targets.map((name) => [name, 0]));
@@ -84,11 +100,10 @@ export function buildDiscoveryFeedQualityCleanupPlan(snapshot = [], { selectedFe
   let rejectedCount = 0;
   let skippedRelationsCount = 0;
 
-  for (const article of selectedSnapshot) {
-    const feed = article.feed || { name: article.feedName, rssUrl: article.feedRssUrl };
-    const feedName = feedNameOf(article);
+  for (const { article, identity } of selectedSnapshot) {
+    const feedName = identity.name;
     snapshotByFeed[feedName] = (snapshotByFeed[feedName] || 0) + 1;
-    const assessment = assessDiscoveryFeedQuality(feed, discoveryQualityText(article));
+    const assessment = assessDiscoveryFeedQuality(identity, discoveryQualityText(article));
     if (assessment.accepted) continue;
 
     rejectedCount += 1;
@@ -108,7 +123,7 @@ export function buildDiscoveryFeedQualityCleanupPlan(snapshot = [], { selectedFe
   return {
     selectedFeeds: targets,
     snapshotCount: selectedSnapshot.length,
-    snapshotIds: selectedSnapshot.map((article) => String(article.id)),
+    snapshotIds: selectedSnapshot.map(({ article }) => String(article.id)),
     snapshotByFeed,
     rejectedCount,
     rejectedByFeed,

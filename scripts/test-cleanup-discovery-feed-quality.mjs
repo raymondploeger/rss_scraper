@@ -9,8 +9,14 @@ import { parseCleanupDiscoveryFeedQualityArgs } from "../backend/scripts/cleanup
 
 const googleAlertUrl = "https://www.google.com/alerts/feeds/example";
 const securityFeaturesGoogleAlertUrl = "https://www.google.com/alerts/feeds/08517052598424393837/1632750707624179991";
+const exactTargetUrls = {
+  OVD: "https://www.google.com/alerts/feeds/08517052598424393837/16541274970187058676",
+  "Security Features": securityFeaturesGoogleAlertUrl,
+  banknotes: "https://www.google.com/alerts/feeds/08517052598424393837/4709615512518094396",
+  passports: "https://www.google.com/alerts/feeds/08517052598424393837/15369511965726592986",
+};
 
-function article({ id, feedName, title, contentSnippet = "", summary = "", wishlist = false, feedback = false }) {
+function article({ id, feedName, title, contentSnippet = "", summary = "", wishlist = false, feedback = false, rssUrl = exactTargetUrls[feedName] || googleAlertUrl }) {
   return {
     id,
     title,
@@ -19,7 +25,7 @@ function article({ id, feedName, title, contentSnippet = "", summary = "", wishl
     source: "Google Alerts",
     topic: "General",
     feedName,
-    feed: { id: `feed-${feedName}`, name: feedName, rssUrl: googleAlertUrl },
+    feed: { id: `feed-${feedName}`, name: feedName, rssUrl },
     wishlistMatches: wishlist ? [{ id: `wish-${id}` }] : [],
     noiseFeedback: feedback ? [{ id: `feedback-${id}` }] : [],
   };
@@ -48,6 +54,13 @@ assert.deepEqual(
   "default invocation preserves the all-four-target dry-run scope",
 );
 assert.deepEqual(
+  discoveryFeedQualityTargetWhere(),
+  {
+    OR: Object.entries(exactTargetUrls).map(([name, rssUrl]) => ({ name, rssUrl })),
+  },
+  "all-target selection requires each literal approved name and pinned URL",
+);
+assert.deepEqual(
   parseCleanupDiscoveryFeedQualityArgs(["--apply", "--feed", "ovd"]),
   { apply: true, selectedFeeds: ["OVD"] },
 );
@@ -70,6 +83,13 @@ assert.deepEqual(
     }],
   },
   "the Security Features scoped snapshot predicate targets only its exact Google Alert feed",
+);
+assert.deepEqual(
+  discoveryFeedQualityTargetWhere(["OVD", "banknotes"]),
+  {
+    OR: ["OVD", "banknotes"].map((name) => ({ name, rssUrl: exactTargetUrls[name] })),
+  },
+  "multi-target selection also requires each literal approved name and pinned URL",
 );
 assert.throws(
   () => parseCleanupDiscoveryFeedQualityArgs(["--feed"]),
@@ -123,6 +143,185 @@ const securityFeaturesScopedPlan = buildDiscoveryFeedQualityCleanupPlan([
   },
 ], { selectedFeeds: securityFeaturesScopedArgs.selectedFeeds });
 assert.deepEqual(securityFeaturesScopedPlan.snapshotIds, ["012"], "a second Security Features Google Alert feed and similarly named feed stay outside the scoped plan");
+
+const mixedIdentityRecords = [
+  {
+    id: "synthetic-conflicting-alias",
+    title: "Generic unrelated group chat tutorial",
+    feed: {
+      name: "Security Features",
+      rssUrl: "https://www.google.com/alerts/feeds/synthetic-owner/other-feed",
+    },
+    feedName: "Security Features",
+    feedRssUrl: exactTargetUrls["Security Features"],
+    wishlistMatches: [],
+    noiseFeedback: [],
+  },
+  {
+    id: "flat-only-coherent",
+    title: "Generic unrelated group chat tutorial",
+    feedName: "Security Features",
+    feedRssUrl: exactTargetUrls["Security Features"],
+    wishlistMatches: [],
+    noiseFeedback: [],
+  },
+  {
+    id: "nested-matching-flat",
+    title: "Generic unrelated group chat tutorial",
+    feed: { name: "Security Features", rssUrl: exactTargetUrls["Security Features"] },
+    feedName: "Security Features",
+    feedRssUrl: exactTargetUrls["Security Features"],
+    wishlistMatches: [],
+    noiseFeedback: [],
+  },
+  {
+    id: "nested-missing-name",
+    title: "Generic unrelated group chat tutorial",
+    feed: { rssUrl: exactTargetUrls["Security Features"] },
+    feedName: "Security Features",
+    feedRssUrl: exactTargetUrls["Security Features"],
+    wishlistMatches: [],
+    noiseFeedback: [],
+  },
+  {
+    id: "nested-missing-url",
+    title: "Generic unrelated group chat tutorial",
+    feed: { name: "Security Features" },
+    feedName: "Security Features",
+    feedRssUrl: exactTargetUrls["Security Features"],
+    wishlistMatches: [],
+    noiseFeedback: [],
+  },
+  {
+    id: "nested-wrong-url",
+    title: "Generic unrelated group chat tutorial",
+    feed: { name: "Security Features", rssUrl: "https://www.google.com/alerts/feeds/synthetic-owner/other-feed" },
+    feedName: "Security Features",
+    feedRssUrl: exactTargetUrls["Security Features"],
+    wishlistMatches: [],
+    noiseFeedback: [],
+  },
+  {
+    id: "nested-conflicting-flat",
+    title: "Generic unrelated group chat tutorial",
+    feed: { name: "Security Features", rssUrl: exactTargetUrls["Security Features"] },
+    feedName: "Security Features",
+    feedRssUrl: "https://www.google.com/alerts/feeds/synthetic-owner/conflict",
+    wishlistMatches: [],
+    noiseFeedback: [],
+  },
+  {
+    id: "nested-blank-flat-alias",
+    title: "Generic unrelated group chat tutorial",
+    feed: { name: "Security Features", rssUrl: exactTargetUrls["Security Features"] },
+    feedName: "",
+    wishlistMatches: [],
+    noiseFeedback: [],
+  },
+  {
+    id: "nested-nonstring-flat-alias",
+    title: "Generic unrelated group chat tutorial",
+    feed: { name: "Security Features", rssUrl: exactTargetUrls["Security Features"] },
+    feedRssUrl: [exactTargetUrls["Security Features"]],
+    wishlistMatches: [],
+    noiseFeedback: [],
+  },
+  {
+    id: "nested-nonstring-name",
+    title: "Generic unrelated group chat tutorial",
+    feed: { name: ["Security Features"], rssUrl: exactTargetUrls["Security Features"] },
+    feedName: "Security Features",
+    feedRssUrl: exactTargetUrls["Security Features"],
+    wishlistMatches: [],
+    noiseFeedback: [],
+  },
+  {
+    id: "malformed-feed-object",
+    title: "Generic unrelated group chat tutorial",
+    feed: "Security Features",
+    feedName: "Security Features",
+    feedRssUrl: exactTargetUrls["Security Features"],
+    wishlistMatches: [],
+    noiseFeedback: [],
+  },
+  {
+    id: "malformed-feed-array",
+    title: "Generic unrelated group chat tutorial",
+    feed: [],
+    feedName: "Security Features",
+    feedRssUrl: exactTargetUrls["Security Features"],
+    wishlistMatches: [],
+    noiseFeedback: [],
+  },
+];
+
+for (const selectedFeeds of [undefined, ["OVD", "Security Features"], ["Security Features"]]) {
+  const mixedIdentityPlan = buildDiscoveryFeedQualityCleanupPlan(mixedIdentityRecords, { selectedFeeds });
+  assert.deepEqual(
+    mixedIdentityPlan.snapshotIds,
+    ["flat-only-coherent", "nested-matching-flat"],
+    "all, multi-target, and single-target scopes admit only one coherent feed identity",
+  );
+  assert.deepEqual(
+    mixedIdentityPlan.eligible.map((entry) => entry.id),
+    ["flat-only-coherent", "nested-matching-flat"],
+    "ambiguous identities cannot enter eligible IDs",
+  );
+}
+
+const identityPlan = buildDiscoveryFeedQualityCleanupPlan([
+  ...Object.keys(exactTargetUrls).map((feedName, index) => article({
+    id: `identity-positive-${index}`,
+    feedName,
+    title: "Generic unrelated update",
+  })),
+  article({ id: "identity-wrong-url", feedName: "Security Features", title: "Generic unrelated update", rssUrl: "https://www.google.com/alerts/feeds/synthetic-other" }),
+  article({ id: "identity-query-variant", feedName: "banknotes", title: "Generic unrelated update", rssUrl: `${exactTargetUrls.banknotes}?synthetic=1` }),
+  article({ id: "identity-near-name", feedName: "OVD ", title: "Generic unrelated update", rssUrl: exactTargetUrls.OVD }),
+  {
+    id: "identity-missing-url",
+    title: "Generic unrelated update",
+    feedName: "passports",
+    feed: { id: "missing-url", name: "passports", rssUrl: "" },
+    wishlistMatches: [],
+    noiseFeedback: [],
+  },
+  {
+    id: "identity-missing-feed",
+    title: "Generic unrelated update",
+    feedName: "OVD",
+    wishlistMatches: [],
+    noiseFeedback: [],
+  },
+]);
+assert.deepEqual(
+  identityPlan.snapshotIds,
+  ["identity-positive-0", "identity-positive-1", "identity-positive-2", "identity-positive-3"],
+  "only all four exact identities enter an all-target plan; same-name, near-match, and malformed records stay outside its snapshot",
+);
+assert.deepEqual(
+  identityPlan.eligible.map((entry) => entry.id),
+  identityPlan.snapshotIds,
+  "wrong or missing identities never become eligible IDs",
+);
+
+for (const { selectedFeeds, feedNames } of [
+  { selectedFeeds: undefined, feedNames: ["OVD"] },
+  { selectedFeeds: ["OVD", "banknotes"], feedNames: ["OVD", "banknotes"] },
+  { selectedFeeds: ["OVD"], feedNames: ["OVD"] },
+]) {
+  const wrongIdentityScopePlan = buildDiscoveryFeedQualityCleanupPlan(
+    feedNames.map((feedName, index) => article({
+      id: `wrong-identity-${selectedFeeds?.join("-") || "all"}-${index}`,
+      feedName,
+      title: "Generic unrelated update",
+      rssUrl: `${exactTargetUrls[feedName]}?synthetic-wrong-identity=1`,
+    })),
+    { selectedFeeds },
+  );
+  assert.deepEqual(wrongIdentityScopePlan.snapshotIds, [], "all, multi-target, and single-target scopes reject an identical-name wrong URL");
+  assert.deepEqual(wrongIdentityScopePlan.eligible, [], "an excluded identity cannot become eligible in any selection scope");
+}
 
 assert.equal(plan.snapshotCount, 10);
 assert.equal(plan.rejectedCount, 7);
@@ -229,4 +428,4 @@ await assert.rejects(
 assert.deepEqual(lateMismatchDeleteCalls, [["001", "002"], ["003", "004"]], "a late mismatch stops before any later destructive batch");
 assert.equal(lateMismatchRebuilds, 0, "a mismatched apply cannot report completion by rebuilding as though it succeeded");
 
-process.stdout.write(`${JSON.stringify({ status: "passed", checks: 31 })}\n`);
+process.stdout.write(`${JSON.stringify({ status: "passed" })}\n`);
