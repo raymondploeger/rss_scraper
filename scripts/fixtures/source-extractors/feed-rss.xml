@@ -3,6 +3,8 @@
   <channel><title>Synthetic RSS</title><item>
     <title>Synthetic retained RSS article</title><link>https://fixtures.invalid/rss-retained</link>
     <pubDate>Tue, 02 Jan 2024 12:00:00 GMT</pubDate><description>RSS fixture snippet.</description>
+    <source>Synthetic source metadata</source>
+    <media:content url="https://fixtures.invalid/rss-media.jpg" type="image/jpeg" />
     <media:thumbnail url="https://fixtures.invalid/rss-image.jpg" />
   </item></channel>
 </rss>
