@@ -400,6 +400,151 @@ try {
   } finally {
     axios.get = originalLandqartAxiosGet;
   }
+  const linxensUrl = "https://www.linxens.com/en/news-events";
+  const linxensAjaxUrl = "https://www.linxens.com/en/ajax/news-events";
+  const linxensFeed = { id: "linxens", name: "Linxens News & Events", rssUrl: linxensUrl, sourceType: "website", topic: "General" };
+  const linxensPage1 = await fixture("linxens-page-1.html");
+  const linxensPage2 = await fixture("linxens-page-2.html");
+  const linxensArticle = await fixture("linxens-article.html");
+  const originalLinxensAxiosGet = axios.get;
+  try {
+    const linxensListingRequests = [];
+    const linxensAjaxRequests = [];
+    axios.get = async (url, options) => {
+      fixtureHttpCalls += 1;
+      linxensAjaxRequests.push({ url, options });
+      assertWebsiteRequest({ url, options }, url);
+      if (url === `${linxensAjaxUrl}?page=1`) return { data: linxensPage1, request: { res: { responseUrl: url } } };
+      if (url === `${linxensAjaxUrl}?page=2`) return { data: linxensPage2, request: { res: { responseUrl: url } } };
+      if (url === "https://www.linxens.com/en/news-events/synthetic-linxens-fallback") return { data: linxensArticle, request: { res: { responseUrl: url } } };
+      throw new Error(`Unexpected synthetic Linxens URL: ${url}`);
+    };
+    const linxensItems = await extractWebsiteItems(linxensFeed, {
+      httpClient: { get: async (url, options) => {
+        fixtureHttpCalls += 1;
+        linxensListingRequests.push({ url, options });
+        return { data: "<html><body>Ignored synthetic listing HTML.</body></html>", request: { res: { responseUrl: url } } };
+      } },
+      validateWebsiteArticleCandidate: async () => { throw new Error("Linxens must ignore generic validator injection"); },
+    });
+    assert.deepEqual(linxensItems, [
+      { title: "Synthetic Linxens primary title", link: "https://www.linxens.com/en/news-events/synthetic-linxens-primary?utm_source=listing", isoDate: "2025-08-01T00:00:00.000Z", contentSnippet: "Synthetic Linxens primary excerpt.", image: "https://www.linxens.com/media/synthetic-linxens-primary.jpg", author: "", source: "linxens.com" },
+      { title: "Synthetic Linxens fallback title", link: "https://www.linxens.com/en/news-events/synthetic-linxens-fallback", isoDate: "2025-08-03T04:05:06.000Z", contentSnippet: "Synthetic Linxens fallback excerpt.", image: "https://www.linxens.com/en/news-events/images/synthetic-linxens-fallback.jpg", author: "", source: "linxens.com" },
+    ], "Linxens uses its real dispatcher, AJAX listing route, canonical deduplication, listing date, article-date fallback, and image resolution");
+    assert.deepEqual(linxensListingRequests.map(({ url }) => url), [linxensUrl], "Linxens always fetches the public listing before its AJAX discovery route");
+    assertWebsiteRequest(linxensListingRequests[0], linxensUrl);
+    assert.deepEqual(linxensAjaxRequests.map(({ url }) => url), [
+      `${linxensAjaxUrl}?page=1`, `${linxensAjaxUrl}?page=2`, "https://www.linxens.com/en/news-events/synthetic-linxens-fallback",
+    ], "Linxens collects every advertised discovery page before its missing-date article fallback");
+    assertNoRealIo("Linxens multipage listing and date fallback");
+
+    const duplicateOnlyRequests = [];
+    axios.get = async (url, options) => {
+      fixtureHttpCalls += 1;
+      duplicateOnlyRequests.push({ url, options });
+      assertWebsiteRequest({ url, options }, url);
+      if (url === `${linxensAjaxUrl}?page=1`) return { data: linxensPage1, request: { res: { responseUrl: url } } };
+      if (url === `${linxensAjaxUrl}?page=2`) return { data: linxensPage2.replace(/<article class="my-3">[\s\S]*?<\/article>/, "").replace('data-page="2">2</a>', 'data-page="3">3</a>'), request: { res: { responseUrl: url } } };
+      throw new Error(`Unexpected duplicate-only Linxens URL: ${url}`);
+    };
+    assert.deepEqual(await extractWebsiteItems(linxensFeed, { httpClient: makeHttp("<html>ignored</html>"), validateWebsiteArticleCandidate: async () => { throw new Error("Linxens must ignore generic validator injection"); } }), [
+      { title: "Synthetic Linxens primary title", link: "https://www.linxens.com/en/news-events/synthetic-linxens-primary?utm_source=listing", isoDate: "2025-08-01T00:00:00.000Z", contentSnippet: "Synthetic Linxens primary excerpt.", image: "https://www.linxens.com/media/synthetic-linxens-primary.jpg", author: "", source: "linxens.com" },
+    ], "Linxens stops a later advertised page when it adds no acceptable discovery candidate");
+    assert.deepEqual(duplicateOnlyRequests.map(({ url }) => url), [`${linxensAjaxUrl}?page=1`, `${linxensAjaxUrl}?page=2`], "Linxens does not fetch a higher advertised page after duplicate-only discovery");
+    assertNoRealIo("Linxens duplicate-only later page");
+
+    const emptyFirstRequests = [];
+    axios.get = async (url, options) => { fixtureHttpCalls += 1; emptyFirstRequests.push({ url, options }); assertWebsiteRequest({ url, options }, url); return { data: "<html><body>No cards.</body></html>", request: { res: { responseUrl: url } } }; };
+    assert.deepEqual(await extractWebsiteItems(linxensFeed, { httpClient: makeHttp("<html>ignored</html>") }), [], "Linxens empty first AJAX page without pagination returns no items");
+    assert.deepEqual(emptyFirstRequests.map(({ url }) => url), [`${linxensAjaxUrl}?page=1`], "Linxens empty first AJAX page makes one AJAX request");
+    assertNoRealIo("Linxens empty first page without pagination");
+
+    const emptyFirstPaginationRequests = [];
+    axios.get = async (url, options) => {
+      fixtureHttpCalls += 1;
+      emptyFirstPaginationRequests.push({ url, options });
+      assertWebsiteRequest({ url, options }, url);
+      if (url === `${linxensAjaxUrl}?page=1`) return { data: "<html><body><a data-page=\"2\">2</a></body></html>", request: { res: { responseUrl: url } } };
+      if (url === `${linxensAjaxUrl}?page=2`) return { data: linxensPage1.replace('synthetic-linxens-primary?utm_source=listing', 'synthetic-linxens-second-page').replace('<a data-page="1">1</a><a data-page="2">2</a>', ''), request: { res: { responseUrl: url } } };
+      throw new Error(`Unexpected empty-first paginated Linxens URL: ${url}`);
+    };
+    const emptyFirstPaginationItems = await extractWebsiteItems(linxensFeed, { httpClient: makeHttp("<html>ignored</html>") });
+    assert.equal(emptyFirstPaginationItems.length, 1, "Linxens continues after an empty first AJAX page when pagination advertises another page");
+    assert.deepEqual(emptyFirstPaginationRequests.map(({ url }) => url), [`${linxensAjaxUrl}?page=1`, `${linxensAjaxUrl}?page=2`], "Linxens empty first paginated discovery fetches the advertised next page");
+    assertNoRealIo("Linxens empty first page with pagination");
+
+    const linxensRetryErrors = [];
+    const linxensRetryRequests = [];
+    axios.get = async (url, options) => { fixtureHttpCalls += 1; linxensRetryRequests.push({ url, options }); assertWebsiteRequest({ url, options }, url); const error = new Error(`Synthetic Linxens AJAX failure ${linxensRetryErrors.length + 1}`); linxensRetryErrors.push(error); throw error; };
+    await assert.rejects(extractWebsiteItems(linxensFeed, { httpClient: makeHttp("<html>ignored</html>") }), (error) => error === linxensRetryErrors.at(-1), "Linxens AJAX retry exhaustion propagates the exact final shared-fetch error");
+    assert.deepEqual(linxensRetryRequests.map(({ url }) => url), Array(env.scrapeRetryAttempts + 1).fill(`${linxensAjaxUrl}?page=1`), "Linxens AJAX retry exhaustion makes no article calls");
+    assertNoRealIo("Linxens AJAX retry exhaustion");
+  } finally {
+    axios.get = originalLinxensAxiosGet;
+  }
+  const koenigUrl = "https://www.koenig-bauer.com/en/newsroom/press-releases";
+  const koenigFeed = { id: "koenig-bauer", name: "Koenig & Bauer Newsroom", rssUrl: koenigUrl, sourceType: "website", topic: "General" };
+  const koenigListing = await fixture("koenig-bauer-listing.html");
+  const koenigArchive = await fixture("koenig-bauer-archive.html");
+  const koenigArticle = await fixture("koenig-bauer-article.html");
+  const koenigPrimaryUrl = "https://www.koenig-bauer.com/en/newsroom/press-releases/article/synthetic-primary?utm_source=listing";
+  const koenigFallbackUrl = "https://www.koenig-bauer.com/en/newsroom/press-releases/article/synthetic-fallback";
+  const originalKoenigAxiosGet = axios.get;
+  try {
+    const koenigRequests = [];
+    axios.get = async (url, options) => {
+      fixtureHttpCalls += 1; koenigRequests.push({ url, options }); assertWebsiteRequest({ url, options }, url);
+      if (url === `${koenigUrl}/page-2`) return { data: koenigArchive, request: { res: { responseUrl: `${koenigUrl}/page-2` } } };
+      if (url === `${koenigUrl}/page-3`) return { data: koenigArchive.replace("synthetic-fallback", "synthetic-primary?utm_campaign=duplicate"), request: { res: { responseUrl: `${koenigUrl}/page-3` } } };
+      if (url === koenigPrimaryUrl) return { data: koenigArticle, request: { res: { responseUrl: url } } };
+      if (url === koenigFallbackUrl) return { data: koenigArticle.replace(/<meta property="og:title"[\s\S]*?<\/head>/, "</head>").replace(/<img[^>]*>/, "").replace(/<p>[\s\S]*?<\/p>/, "<p>Short synthetic validation body.</p>"), request: { res: { responseUrl: url } } };
+      throw new Error(`Unexpected synthetic Koenig URL: ${url}`);
+    };
+    const koenigListingRequests = [];
+    const koenigItems = await extractWebsiteItems(koenigFeed, { httpClient: { get: async (url, options) => {
+      fixtureHttpCalls += 1; koenigListingRequests.push({ url, options }); assertWebsiteRequest({ url, options }, koenigUrl);
+      return { data: koenigListing, request: { res: { responseUrl: koenigUrl } } };
+    } }, validateWebsiteArticleCandidate: async () => { throw new Error("Koenig Bauer must ignore generic validator injection"); } });
+    assert.deepEqual(koenigItems, [
+      { title: "Synthetic Koenig validated article title", link: koenigPrimaryUrl, isoDate: "2025-05-03T04:05:06.000Z", image: "https://www.koenig-bauer.com/media/synthetic-koenig-article.jpg", contentSnippet: "These deliberately synthetic Koenig Bauer article words provide a sufficiently substantial body for the offline contract. They describe no live release, availability, publication, customer, product, service, or current newsroom content and exist solely to exercise the real article validator.", author: "", source: "koenig-bauer.com" },
+      { title: "Synthetic Koenig listing fallback", link: koenigFallbackUrl, isoDate: "2025-05-02T00:00:00.000Z", image: "https://www.koenig-bauer.com/media/synthetic-koenig-listing-fallback.jpg", contentSnippet: "Synthetic Koenig fallback listing excerpt deliberately exceeds the short validated article text while remaining a clearly labelled offline selector-shape example.", author: "", source: "koenig-bauer.com" },
+    ], "Koenig Bauer uses its real dispatcher, private validator, canonical discovery dedupe, relative response URL, and validated/listing metadata fallbacks");
+    assert.deepEqual(koenigListingRequests.map(({ url }) => url), [koenigUrl], "Koenig Bauer first fetches its real public listing URL");
+    assert.deepEqual(koenigRequests.map(({ url }) => url), [`${koenigUrl}/page-2`, `${koenigUrl}/page-3`, koenigPrimaryUrl, koenigFallbackUrl], "Koenig Bauer collects archives before validation and stops after a duplicate-only archive page");
+    assertNoRealIo("Koenig Bauer multipage discovery and metadata fallback");
+
+    const koenigFailureRequests = [];
+    axios.get = async (url, options) => { fixtureHttpCalls += 1; koenigFailureRequests.push({ url, options }); assertWebsiteRequest({ url, options }, url); if (url === koenigPrimaryUrl) return { data: koenigArticle, request: { res: { responseUrl: url } } }; throw new Error("Synthetic Koenig archive failure"); };
+    assert.equal((await extractWebsiteItems(koenigFeed, { httpClient: { get: async (url, options) => { fixtureHttpCalls += 1; assertWebsiteRequest({ url, options }, koenigUrl); return { data: koenigListing, request: { res: { responseUrl: koenigUrl } } }; } } })).length, 1, "Koenig Bauer preserves initial candidates when archive fetching exhausts shared retries");
+    assert.deepEqual(koenigFailureRequests.map(({ url }) => url), [...Array(env.scrapeRetryAttempts + 1).fill(`${koenigUrl}/page-2`), koenigPrimaryUrl], "Koenig Bauer breaks after the archive retry limit without propagating it");
+    assertNoRealIo("Koenig Bauer archive failure");
+
+    const rejectedUrl = "https://www.koenig-bauer.com/en/newsroom/press-releases/article/synthetic-rejected";
+    const koenigRejectedListing = koenigListing.replace("</section>", `<article class="news-item"><a class="stretched-link" href="${rejectedUrl}" title="Synthetic rejected">Synthetic rejected</a><p>Rejected synthetic listing excerpt.</p><time datetime="2025-05-04">4 May 2025</time></article></section>`);
+    const koenigValidationRequests = [];
+    axios.get = async (url, options) => { fixtureHttpCalls += 1; koenigValidationRequests.push({ url, options }); assertWebsiteRequest({ url, options }, url); if (url === `${koenigUrl}/page-2`) return { data: "<html></html>", request: { res: { responseUrl: url } } }; if (url === koenigPrimaryUrl) return { data: koenigArticle, request: { res: { responseUrl: url } } }; if (url === rejectedUrl) throw new Error("Synthetic individual validation failure"); throw new Error(`Unexpected synthetic Koenig validation URL: ${url}`); };
+    assert.equal((await extractWebsiteItems(koenigFeed, { httpClient: { get: async (url, options) => { fixtureHttpCalls += 1; assertWebsiteRequest({ url, options }, koenigUrl); return { data: koenigRejectedListing, request: { res: { responseUrl: koenigUrl } } }; } } })).length, 1, "Koenig Bauer skips an individually rejected validation without losing a valid candidate");
+    assert.deepEqual(koenigValidationRequests.map(({ url }) => url), [`${koenigUrl}/page-2`, koenigPrimaryUrl, ...Array(env.scrapeRetryAttempts + 1).fill(rejectedUrl)], "Koenig Bauer retries an individual failed validation through the shared fetcher");
+    assertNoRealIo("Koenig Bauer individual validation failure");
+
+    const cappedCards = Array.from({ length: 30 }, (_, index) => `<article class="news-item"><a class="stretched-link" href="/en/newsroom/press-releases/article/synthetic-cap-${index}" title="Synthetic cap ${index}">Synthetic cap ${index}</a><p>Cap excerpt ${index}</p><time datetime="2025-06-${String(index % 28 + 1).padStart(2, "0")}">date</time></article>`).join("");
+    const koenigCapRequests = [];
+    axios.get = async (url, options) => { fixtureHttpCalls += 1; koenigCapRequests.push({ url, options }); assertWebsiteRequest({ url, options }, url); if (url.includes("synthetic-cap-")) return { data: koenigArticle, request: { res: { responseUrl: url } } }; throw new Error(`Unexpected synthetic Koenig cap URL: ${url}`); };
+    assert.equal((await extractWebsiteItems(koenigFeed, { httpClient: { get: async (url, options) => { fixtureHttpCalls += 1; assertWebsiteRequest({ url, options }, koenigUrl); return { data: `<html><body>${cappedCards}</body></html>`, request: { res: { responseUrl: koenigUrl } } }; } } })).length, 28, "Koenig Bauer caps discovery before filtering and validation");
+    assert.equal(koenigCapRequests.length, 28, "Koenig Bauer has no archive HTTP and validates only the first 28 capped candidates"); assertNoRealIo("Koenig Bauer candidate cap");
+
+    const koenigArchiveCapRequests = [];
+    axios.get = async (url, options) => { fixtureHttpCalls += 1; koenigArchiveCapRequests.push({ url, options }); assertWebsiteRequest({ url, options }, url); if (/\/page-[2-4]$/.test(url)) return { data: koenigArchive.replace("synthetic-fallback", `synthetic-page-${url.at(-1)}`), request: { res: { responseUrl: url } } }; if (url.includes("/article/")) return { data: koenigArticle, request: { res: { responseUrl: url } } }; throw new Error(`Unexpected synthetic Koenig archive-cap URL: ${url}`); };
+    assert.equal((await extractWebsiteItems(koenigFeed, { httpClient: { get: async (url, options) => { fixtureHttpCalls += 1; assertWebsiteRequest({ url, options }, koenigUrl); return { data: koenigListing, request: { res: { responseUrl: koenigUrl } } }; } } })).length, 4, "Koenig Bauer scans archive pages through its fixed page-four bound");
+    assert.deepEqual(koenigArchiveCapRequests.map(({ url }) => url), [`${koenigUrl}/page-2`, `${koenigUrl}/page-3`, `${koenigUrl}/page-4`, koenigPrimaryUrl, "https://www.koenig-bauer.com/en/newsroom/press-releases/article/synthetic-page-2", "https://www.koenig-bauer.com/en/newsroom/press-releases/article/synthetic-page-3", "https://www.koenig-bauer.com/en/newsroom/press-releases/article/synthetic-page-4"], "Koenig Bauer uses all three bounded archives before any validation"); assertNoRealIo("Koenig Bauer archive page cap");
+
+    const koenigEmptyInitialRequests = [];
+    axios.get = async (url, options) => { fixtureHttpCalls += 1; koenigEmptyInitialRequests.push({ url, options }); assertWebsiteRequest({ url, options }, url); if (url === `${koenigUrl}/page-2`) return { data: koenigArchive, request: { res: { responseUrl: url } } }; if (url === `${koenigUrl}/page-3`) return { data: "<html></html>", request: { res: { responseUrl: url } } }; if (url === koenigFallbackUrl) return { data: koenigArticle.replace(/<meta property="og:title"[\s\S]*?<\/head>/, "</head>").replace(/<img[^>]*>/, "").replace(/<p>[\s\S]*?<\/p>/, "<p>Short synthetic validation body.</p>"), request: { res: { responseUrl: url } } }; throw new Error(`Unexpected synthetic Koenig empty-initial URL: ${url}`); };
+    assert.equal((await extractWebsiteItems(koenigFeed, { httpClient: { get: async (url, options) => { fixtureHttpCalls += 1; assertWebsiteRequest({ url, options }, koenigUrl); return { data: "<html></html>", request: { res: { responseUrl: koenigUrl } } }; } } })).length, 1, "Koenig Bauer attempts archives after an empty initial listing and can retain archive discovery");
+    assert.deepEqual(koenigEmptyInitialRequests.map(({ url }) => url), [`${koenigUrl}/page-2`, `${koenigUrl}/page-3`, koenigFallbackUrl], "Koenig Bauer only stops archive discovery after a zero-new-candidate later page"); assertNoRealIo("Koenig Bauer empty initial listing");
+  } finally {
+    axios.get = originalKoenigAxiosGet;
+  }
   const ofs = await extractWebsiteItems({ id: "ofs", name: "Synthetic OFS", rssUrl: "https://ofs.ch/en/insights", sourceType: "website", topic: "General" }, { httpClient: makeHttp(await fixture("ofs-embedded.json.html")), validateWebsiteArticleCandidate: validation });
   assert.equal(ofs.length, 1); assert.deepEqual(validationCalls.at(-1), { link: "https://ofs.ch/en/synthetic-insight", title: "Synthetic banknote security printing insight" }, "OFS embedded fields are parser output passed to validation"); assert.equal(ofs[0].title, "Validated: Synthetic banknote security printing insight"); assert.equal(ofs[0].image, "https://fixtures.invalid/validated.jpg"); assert.equal(ofs[0].contentSnippet, "Validated synthetic snippet.");
   assertNoRealIo("OFS embedded JSON extraction");
@@ -412,7 +557,9 @@ try {
     assert.deepEqual(empty, []); assert.equal(validationCalls.length, callsBeforeNegativeCases, "empty, malformed, and navigation-only listings must not validate candidates"); assertNoRealIo("negative website extraction");
   }
   const expectedLandqartFixtureHttpCalls = 1 + 1;
-  assert.equal(fixtureHttpCalls, 12 + (2 * (env.scrapeRetryAttempts + 1)) + 5 + 3 + 10 + env.scrapeRetryAttempts + 11 + env.scrapeRetryAttempts + expectedLandqartFixtureHttpCalls, "each parser path must use its injected fixture HTTP boundary");
+  const expectedLinxensFixtureHttpCalls = 4 + 3 + 2 + 3 + (env.scrapeRetryAttempts + 2);
+  const expectedKoenigFixtureHttpCalls = 53 + (2 * env.scrapeRetryAttempts);
+  assert.equal(fixtureHttpCalls, 12 + (2 * (env.scrapeRetryAttempts + 1)) + 5 + 3 + 10 + env.scrapeRetryAttempts + 11 + env.scrapeRetryAttempts + expectedLandqartFixtureHttpCalls + expectedLinxensFixtureHttpCalls + expectedKoenigFixtureHttpCalls, "each parser path must use its injected fixture HTTP boundary");
   process.stdout.write("source parser contracts: PASS\\n");
 } finally {
   axios.defaults.adapter = original.axiosAdapter; http.request = original.httpRequest; https.request = original.httpsRequest; net.connect = original.netConnect; globalThis.fetch = original.fetch;

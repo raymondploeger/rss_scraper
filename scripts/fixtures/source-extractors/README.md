@@ -5,3 +5,7 @@ These small files are deliberately synthetic, offline examples. They are not cap
 `polyvantis-listing.html` and `polyvantis-article.html` are labelled selector-shape examples for the Polyvantis press dispatcher, canonical resolution, and article-date fallback; they are not live captures.
 
 `landqart-listing.html` is a labelled synthetic listing for the Landqart news dispatcher. It exercises existing heading, generic-action-label, date, canonical-deduplication, and empty-date behavior offline; it is not a live capture or source-content claim.
+
+`linxens-page-1.html`, `linxens-page-2.html`, and `linxens-article.html` are labelled synthetic selector shapes for the Linxens AJAX discovery route and article-date fallback. They cover pagination, canonical duplication, listing dates, image resolution, and missing-date metadata without claiming live content or availability.
+
+`koenig-bauer-listing.html`, `koenig-bauer-archive.html`, and `koenig-bauer-article.html` are labelled synthetic selector shapes for the Koenig & Bauer public listing, bounded archive discovery, and real private article validation. They make no live-content, publication, availability, or current-site claim.

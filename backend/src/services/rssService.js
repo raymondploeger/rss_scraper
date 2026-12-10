@@ -26,6 +26,11 @@ import { extractVttNewsItems } from "./sourceExtractors/vttNewsExtractor.js";
 import { extractKinegramInsightsItems } from "./sourceExtractors/kinegramInsightsExtractor.js";
 import { extractPolyvantisPressItems } from "./sourceExtractors/polyvantisPressExtractor.js";
 import { extractLandqartNewsItems } from "./sourceExtractors/landqartNewsExtractor.js";
+import { extractLinxensNewsItems } from "./sourceExtractors/linxensNewsExtractor.js";
+import {
+  extractKoenigBauerPressReleaseItems,
+  KOENIG_BAUER_PRESS_RELEASES_URL,
+} from "./sourceExtractors/koenigBauerPressExtractor.js";
 import { fetchWebsiteHtml } from "./sourceExtractors/websiteHtmlFetcher.js";
 import { extractAtomLinkHref, extractItemSourceMetadata } from "./sourceExtractors/feedItemMetadata.js";
 export { fetchAndParseRss } from "./sourceExtractors/rssFeedExtractor.js";
@@ -158,9 +163,6 @@ const SOUTH_AFRICAN_RESERVE_BANK_SITE_URL = "https://www.resbank.co.za";
 const KINEGRAM_INSIGHTS_URL = "https://www.kinegram.com/events-insights/insights";
 const MUEHLBAUER_NEWS_URL = "https://www.muehlbauer.de/news-events/news/";
 const MUEHLBAUER_NEWS_MAX_CANDIDATES = 24;
-const KOENIG_BAUER_PRESS_RELEASES_URL = "https://www.koenig-bauer.com/en/newsroom/press-releases";
-const KOENIG_BAUER_MAX_ARCHIVE_PAGES = 4;
-const KOENIG_BAUER_MAX_CANDIDATES = 28;
 const ATLANTIC_ZEISER_NEWS_URL = "https://www.atlanticzeiser.com/en/news";
 const ATLANTIC_ZEISER_MAX_ARCHIVE_PAGES = 3;
 const ATLANTIC_ZEISER_MAX_CANDIDATES = 24;
@@ -170,7 +172,6 @@ const IDEMIA_PRESSROOM_URL = "https://www.idemia.com/pressroom";
 const IDEMIA_PRESSROOM_MAX_CANDIDATES = 30;
 const ID_SECURE_DOCUMENT_NEWS_URL = "https://securedocumentnews.com/news/";
 const ID_SECURE_DOCUMENT_NEWS_MAX_CANDIDATES = 24;
-const LINXENS_NEWS_AJAX_URL = "https://www.linxens.com/en/ajax/news-events";
 const SWEDISH_MIGRATION_NEWS_RSS_URL = "https://www.migrationsverket.se/rss_en";
 
 const VENDOR_FEED_LOG_CONFIG = [
@@ -2811,225 +2812,6 @@ async function extractIqStructuresNewsroomItems(feed, $, pageUrl) {
   return items;
 }
 
-async function extractLinxensNewsItems(feed, $, pageUrl) {
-  const discoveredCandidates = [];
-  const seenLinks = new Set();
-  let currentPage = 1;
-  let totalPages = 1;
-
-  while (currentPage <= totalPages) {
-    const pageUrlWithPagination = `${LINXENS_NEWS_AJAX_URL}?page=${currentPage}`;
-    const response = await fetchWebsiteHtml(pageUrlWithPagination);
-    const ajaxHtml = String(response.data || "");
-    const ajax$ = cheerio.load(ajaxHtml);
-
-    const discoveredPageCandidates = [];
-    ajax$("article.my-3, article.item")
-      .toArray()
-      .forEach((block) => {
-        const node = ajax$(block);
-        const href = node.find("a[href*='/en/news-events/']").first().attr("href") || "";
-        const link = resolveRelativeWebsiteLink(href, LINXENS_NEWS_AJAX_URL);
-        if (!matchesWebsiteSourceCandidatePolicy(feed, link)) {
-          return;
-        }
-        const canonicalLink = canonicalizeUrl(link);
-        if (!canonicalLink || seenLinks.has(canonicalLink)) {
-          return;
-        }
-
-        const text =
-          sanitizeFeedText(node.find("h3").first().text(), "") ||
-          sanitizeFeedText(node.find("a[href*='/en/news-events/']").first().text(), "");
-        if (!text) {
-          return;
-        }
-
-        const image = resolveFeedImageCandidate(link, node.find("img").first().attr("src") || "");
-        seenLinks.add(canonicalLink);
-        discoveredPageCandidates.push({
-          title: text,
-          link,
-          excerpt: sanitizeFeedText(node.find("p").first().text(), ""),
-          date: parseWebsiteDateFromText(node.find(".small.upper.green").first().text()),
-          image,
-        });
-      });
-
-    const paginationPages = ajax$("a[data-page]")
-      .toArray()
-      .map((element) => Number.parseInt(String(ajax$(element).attr("data-page") || ""), 10))
-      .filter((value) => Number.isFinite(value) && value > 0);
-    totalPages = Math.max(totalPages, paginationPages.length ? Math.max(...paginationPages) : currentPage);
-    discoveredCandidates.push(...discoveredPageCandidates);
-
-    if (!discoveredPageCandidates.length && currentPage > 1) {
-      break;
-    }
-
-    currentPage += 1;
-  }
-
-  const validatedItems = [];
-  for (const candidate of discoveredCandidates) {
-    const resolvedDate = candidate.date || (await fetchWebsitePublishedDateForLink(candidate.link));
-    if (!shouldBypassDedicatedVendorSourceRelevance(feed) && !articleMatchesSourceRelevanceRule(feed, {
-      title: candidate.title,
-      link: candidate.link,
-      contentSnippet: candidate.excerpt || "",
-    })) {
-      continue;
-    }
-
-    validatedItems.push({
-      title: candidate.title,
-      link: candidate.link,
-      isoDate: resolvedDate ? resolvedDate.toISOString() : "",
-      contentSnippet: candidate.excerpt || "",
-      image: candidate.image || "",
-      author: "",
-      source: getSourceName(candidate.link),
-    });
-  }
-
-  logTrackedVendorWebsiteFeedState(feed, "extract-linxens-complete", {
-    discoveredCount: discoveredCandidates.length,
-    validatedCount: validatedItems.length,
-    pageUrl,
-  });
-
-  return validatedItems;
-}
-
-async function extractKoenigBauerPressReleaseItems(feed, $, pageUrl) {
-  const discoveredCandidates = [];
-  const seenLinks = new Set();
-
-  const collectCandidatesFromPage = (page$, currentPageUrl) => {
-    let pageCandidateCount = 0;
-
-    page$(".news-list-view .news-item, .full-listing .news-item, .news-item")
-      .toArray()
-      .forEach((block) => {
-        const node = page$(block);
-        let anchor = node.find("a.stretched-link[href*='/en/newsroom/press-releases/article/']").first();
-        if (!anchor.length) {
-          anchor = node.find("h1 a[href], h2 a[href], h3 a[href], h4 a[href]").first();
-        }
-        const href = anchor.attr("href") || "";
-        const link = resolveRelativeWebsiteLink(href, currentPageUrl);
-        if (!matchesWebsiteSourceCandidatePolicy(feed, link)) {
-          return;
-        }
-
-        const canonicalLink = canonicalizeUrl(link);
-        if (!canonicalLink || seenLinks.has(canonicalLink)) {
-          return;
-        }
-
-        const title =
-          sanitizeFeedText(anchor.attr("title"), "") ||
-          sanitizeFeedText(anchor.text(), "") ||
-          sanitizeFeedText(node.find("[itemprop='headline'], h1, h2, h3, h4").first().text(), "");
-        if (!title) {
-          return;
-        }
-
-        const imageNode = node.find("img").first();
-        const image =
-          pickImageFromSrcset(imageNode.attr("srcset") || imageNode.attr("data-srcset") || "") ||
-          imageNode.attr("src") ||
-          imageNode.attr("data-src") ||
-          "";
-
-        seenLinks.add(canonicalLink);
-        pageCandidateCount += 1;
-        discoveredCandidates.push({
-          title,
-          link,
-          excerpt: sanitizeFeedText(
-            node.find(".spotlight__text p, .text p, [itemprop='description'] p, p").first().text(),
-            ""
-          ),
-          date:
-            parseWebsiteDate(node.find("time").first().attr("datetime") || "") ||
-            parseWebsiteDateFromText(node.find("time").first().text()),
-          image: resolveFeedImageCandidate(link, image),
-        });
-      });
-
-    return pageCandidateCount;
-  };
-
-  const pagesScanned = [{ page: 1, url: pageUrl, candidates: collectCandidatesFromPage($, pageUrl) }];
-  for (let page = 2; page <= KOENIG_BAUER_MAX_ARCHIVE_PAGES; page += 1) {
-    if (discoveredCandidates.length >= KOENIG_BAUER_MAX_CANDIDATES) {
-      break;
-    }
-
-    const archiveUrl = `${KOENIG_BAUER_PRESS_RELEASES_URL}/page-${page}`;
-    const pageResponse = await fetchWebsiteHtml(archiveUrl).catch((error) => {
-      console.warn(`[KOENIG_BAUER] failed to inspect ${archiveUrl}:`, error?.message || error);
-      return null;
-    });
-    if (!pageResponse) {
-      break;
-    }
-
-    const archivePageUrl = pageResponse.request?.res?.responseUrl || archiveUrl;
-    const page$ = cheerio.load(String(pageResponse.data || ""));
-    const pageCandidates = collectCandidatesFromPage(page$, archivePageUrl);
-    pagesScanned.push({ page, url: archivePageUrl, candidates: pageCandidates });
-    if (!pageCandidates) {
-      break;
-    }
-  }
-
-  const validatedItems = [];
-  for (const candidate of discoveredCandidates.slice(0, KOENIG_BAUER_MAX_CANDIDATES)) {
-    const item = {
-      title: candidate.title,
-      link: candidate.link,
-      contentSnippet: candidate.excerpt || "",
-    };
-    if (!shouldBypassDedicatedVendorSourceRelevance(feed) && !articleMatchesSourceRelevanceRule(feed, item)) {
-      continue;
-    }
-
-    const validated = await validateWebsiteArticleCandidate(candidate.link, candidate.title).catch((error) => {
-      console.warn(`Website article validation failed for ${candidate.link}:`, error?.message || error);
-      return null;
-    });
-    if (!validated?.accepted) {
-      continue;
-    }
-
-    const contentSnippet =
-      String(validated.contentSnippet || "").length >= String(candidate.excerpt || "").length
-        ? validated.contentSnippet
-        : candidate.excerpt;
-
-    validatedItems.push({
-      title: validated.title || candidate.title,
-      link: candidate.link,
-      isoDate: validated.isoDate || (candidate.date ? candidate.date.toISOString() : ""),
-      image: validated.image || candidate.image || "",
-      contentSnippet: contentSnippet || "",
-      author: "",
-      source: getSourceName(candidate.link),
-    });
-  }
-
-  logTrackedVendorWebsiteFeedState(feed, "extract-koenig-bauer-complete", {
-    discoveredCount: discoveredCandidates.length,
-    validatedCount: validatedItems.length,
-    pagesScanned: pagesScanned.length,
-    pageUrl,
-  });
-
-  return validatedItems;
-}
-
 async function extractAtlanticZeiserNewsItems(feed, $, pageUrl) {
   const discoveredCandidates = [];
   const seenLinks = new Set();
@@ -4572,7 +4354,17 @@ export async function extractWebsiteItems(feed, dependencies = {}) {
 
   if (isLinxensNewsFeed(feed)) {
     console.log(`Using dedicated website extractor: linxens for source ${feed.id}`);
-    const items = await extractLinxensNewsItems(feed, $, fetchedUrl);
+    const items = await extractLinxensNewsItems(feed, $, fetchedUrl, {
+      fetchWebsiteHtml,
+      resolveRelativeWebsiteLink,
+      matchesWebsiteSourceCandidatePolicy,
+      resolveFeedImageCandidate,
+      parseWebsiteDateFromText,
+      fetchWebsitePublishedDateForLink,
+      shouldBypassDedicatedVendorSourceRelevance,
+      getSourceName,
+      logTrackedVendorWebsiteFeedState,
+    });
     console.log(`Extracted ${items.length} candidate website items for source ${feed.id}`);
     return items;
   }
@@ -4611,7 +4403,19 @@ export async function extractWebsiteItems(feed, dependencies = {}) {
 
   if (isKoenigBauerPressReleasesFeed(feed)) {
     console.log(`Using dedicated website extractor: koenig-bauer for source ${feed.id}`);
-    const items = await extractKoenigBauerPressReleaseItems(feed, $, fetchedUrl);
+    const items = await extractKoenigBauerPressReleaseItems(feed, $, fetchedUrl, {
+      resolveRelativeWebsiteLink,
+      matchesWebsiteSourceCandidatePolicy,
+      pickImageFromSrcset,
+      parseWebsiteDate,
+      parseWebsiteDateFromText,
+      resolveFeedImageCandidate,
+      fetchWebsiteHtml,
+      shouldBypassDedicatedVendorSourceRelevance,
+      validateWebsiteArticleCandidate,
+      getSourceName,
+      logTrackedVendorWebsiteFeedState,
+    });
     console.log(`Extracted ${items.length} candidate website items for source ${feed.id}`);
     return items;
   }
