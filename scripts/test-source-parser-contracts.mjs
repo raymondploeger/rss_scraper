@@ -41,6 +41,28 @@ const assertWebsiteRequest = (request, url) => {
   assert.equal(request.options.validateStatus(199), false);
   assert.equal(request.options.validateStatus(400), false);
 };
+const ppgApiUrl = "https://news.ppg.com/feed/PressRelease.svc/GetPressReleaseList";
+const ppgNewsroomUrl = "https://news.ppg.com/home/default.aspx";
+const assertPpgRequest = (request) => {
+  assert.equal(request.url, ppgApiUrl, "PPG keeps its public structured-data endpoint");
+  assert.deepEqual({
+    timeout: request.options.timeout,
+    maxContentLength: request.options.maxContentLength,
+    maxBodyLength: request.options.maxBodyLength,
+    headers: request.options.headers,
+    params: request.options.params,
+  }, {
+    timeout: env.requestTimeoutMs,
+    maxContentLength: env.sourceResponseMaxBytes,
+    maxBodyLength: env.sourceResponseMaxBytes,
+    headers: { "User-Agent": "RSS Monitor Dashboard/2.0", Accept: "application/json" },
+    params: { LanguageId: 1, pageSize: 100, pageNumber: 0, tagList: "", includeTags: true, year: -1, excludeSelection: 1, bodyType: 2, pressReleaseDateFilter: 3, categoryId: "1cb807d2-208f-4bc3-9133-6a9ad45ac3b0" },
+  }, "PPG keeps exact API bounds, headers, and query parameters");
+  assert.equal(request.options.validateStatus(200), true);
+  assert.equal(request.options.validateStatus(399), true);
+  assert.equal(request.options.validateStatus(199), false);
+  assert.equal(request.options.validateStatus(400), false);
+};
 
 try {
   const rssRequests = [];
@@ -128,6 +150,92 @@ try {
   } finally {
     axios.get = originalRssAxiosGet;
   }
+  const ppgFeed = { id: "ppg", name: "PPG TESLIN Newsroom", rssUrl: ppgNewsroomUrl, sourceType: "website", topic: "General" };
+  const originalPpgAxiosGet = axios.get;
+  try {
+    const ppgRequests = [];
+    axios.get = async (url, options) => {
+      fixtureHttpCalls += 1;
+      ppgRequests.push({ url, options });
+      return { data: JSON.parse(await fixture("ppg-newsroom.json")) };
+    };
+    const ppgItems = await extractWebsiteItems(ppgFeed, { httpClient: makeHttp("unused") });
+    assert.deepEqual(ppgItems, [
+      { title: "TESLIN & credential security release", link: "https://news.ppg.com/home/teslin-credential-security.aspx", isoDate: "2025-03-04T05:06:07.000Z", image: "https://news.ppg.com/media/primary.jpg", contentSnippet: "TESLIN supports secure credential documents.", author: "", source: "PPG" },
+      { title: "TESLIN credential thumbnail fallback", link: "https://news.ppg.com/home/teslin-thumbnail.aspx", isoDate: "2025-03-05T05:06:07.000Z", image: "https://news.ppg.com/media/thumbnail-only.jpg", contentSnippet: "TESLIN credential materials.", author: "", source: "PPG" },
+      { title: "TESLIN credential path fallback", link: "https://news.ppg.com/home/teslin-path.aspx", isoDate: "2025-03-06T05:06:07.000Z", image: "https://news.ppg.com/media/path-only.jpg", contentSnippet: "TESLIN credential materials.", author: "", source: "PPG" },
+      { title: "TESLIN credential without image", link: "https://news.ppg.com/home/teslin-no-image.aspx", isoDate: "2025-03-07T05:06:07.000Z", image: "", contentSnippet: "TESLIN credential materials.", author: "", source: "PPG" },
+    ], "PPG normalizes synthetic TESLIN releases, filters paired invalid/duplicate/irrelevant entries, and preserves metadata");
+    assert.equal(ppgRequests.length, 1, "PPG makes one shared-Axios request per invocation and ignores generic dependencies");
+    assertPpgRequest(ppgRequests[0]);
+    assertNoRealIo("PPG synthetic mapping and negatives");
+
+    for (const body of [{ GetPressReleaseListResult: [] }, {}, { GetPressReleaseListResult: {} }]) {
+      const wrapperRequests = [];
+      axios.get = async (url, options) => {
+        fixtureHttpCalls += 1;
+        wrapperRequests.push({ url, options });
+        return { data: body };
+      };
+      assert.deepEqual(await extractWebsiteItems(ppgFeed), [], "PPG missing, empty, and non-array wrappers produce no items");
+      assert.equal(wrapperRequests.length, 1, "each PPG wrapper invocation makes one HTTP request");
+      assertPpgRequest(wrapperRequests[0]);
+      assertNoRealIo("PPG empty wrapper");
+    }
+
+    const ppgRejection = new Error("Synthetic PPG Axios rejection identity");
+    const rejectionRequests = [];
+    axios.get = async (url, options) => {
+      fixtureHttpCalls += 1;
+      rejectionRequests.push({ url, options });
+      throw ppgRejection;
+    };
+    await assert.rejects(extractWebsiteItems(ppgFeed), (error) => error === ppgRejection, "PPG Axios rejection propagates unchanged");
+    assert.equal(rejectionRequests.length, 1, "PPG rejection does not retry");
+    assertPpgRequest(rejectionRequests[0]);
+    assertNoRealIo("PPG Axios rejection propagation");
+  } finally {
+    axios.get = originalPpgAxiosGet;
+  }
+  const vttUrl = "https://www.vttresearch.com/en/news-stories/news-and-stories";
+  const vttFeed = { id: "vtt", name: "VTT News and Stories", rssUrl: vttUrl, sourceType: "website", topic: "Shared Security Printing" };
+  const vttListingRequests = [];
+  const vttArticleUrl = "https://www.vttresearch.com/en/news-and-ideas/synthetic-undated-vtt";
+  const originalVttAxiosGet = axios.get;
+  try {
+    axios.get = async (url, options) => {
+      fixtureHttpCalls += 1;
+      assert.equal(url, vttArticleUrl, "VTT missing listing date fetches its resolved article URL through shared Axios");
+      assertWebsiteRequest({ url, options }, vttArticleUrl);
+      return { data: await fixture("vtt-article.html"), request: { res: { responseUrl: vttArticleUrl } } };
+    };
+    const vttItems = await extractWebsiteItems(vttFeed, {
+      httpClient: { get: async (url, options) => {
+        fixtureHttpCalls += 1;
+        vttListingRequests.push({ url, options });
+        return { data: await fixture("vtt-listing.html"), request: { res: { responseUrl: vttUrl } } };
+      } },
+    });
+    assert.deepEqual(vttItems, [
+      { title: "Synthetic VTT dated article", link: "https://www.vttresearch.com/en/news-and-ideas/synthetic-dated-vtt", isoDate: "2025-04-05T06:07:08.000Z", contentSnippet: "Synthetic VTT dated excerpt.", author: "", source: "vttresearch.com" },
+      { title: "Synthetic VTT fallback-date article", link: vttArticleUrl, isoDate: "2025-04-06T07:08:09.000Z", contentSnippet: "Synthetic VTT fallback excerpt.", author: "", source: "vttresearch.com" },
+    ], "VTT retains selector-shaped listing candidates, resolves relative links, canonical-deduplicates before relevance, and keeps no image field");
+    assert.equal(vttListingRequests.length, 1, "VTT listing performs one injected HTTP request");
+    assertWebsiteRequest(vttListingRequests[0], vttUrl);
+    assertNoRealIo("VTT listing and fallback article extraction");
+
+    const emptyVttRequests = [];
+    assert.deepEqual(await extractWebsiteItems(vttFeed, { httpClient: { get: async (url, options) => {
+      fixtureHttpCalls += 1;
+      emptyVttRequests.push({ url, options });
+      return { data: "<html><body><nav><a href='/en/news-and-ideas/navigation'>Navigation only</a></nav></body></html>", request: { res: { responseUrl: vttUrl } } };
+    } } }), [], "VTT legitimate empty listings return no items");
+    assert.equal(emptyVttRequests.length, 1, "VTT empty listing performs one injected HTTP request");
+    assertWebsiteRequest(emptyVttRequests[0], vttUrl);
+    assertNoRealIo("VTT empty listing");
+  } finally {
+    axios.get = originalVttAxiosGet;
+  }
   const ofs = await extractWebsiteItems({ id: "ofs", name: "Synthetic OFS", rssUrl: "https://ofs.ch/en/insights", sourceType: "website", topic: "General" }, { httpClient: makeHttp(await fixture("ofs-embedded.json.html")), validateWebsiteArticleCandidate: validation });
   assert.equal(ofs.length, 1); assert.deepEqual(validationCalls.at(-1), { link: "https://ofs.ch/en/synthetic-insight", title: "Synthetic banknote security printing insight" }, "OFS embedded fields are parser output passed to validation"); assert.equal(ofs[0].title, "Validated: Synthetic banknote security printing insight"); assert.equal(ofs[0].image, "https://fixtures.invalid/validated.jpg"); assert.equal(ofs[0].contentSnippet, "Validated synthetic snippet.");
   assertNoRealIo("OFS embedded JSON extraction");
@@ -139,7 +247,7 @@ try {
     const empty = await extractWebsiteItems({ id: "empty", name: "Synthetic empty", rssUrl: "https://ofs.ch/en/insights", sourceType: "website", topic: "General" }, { httpClient: makeHttp(body), validateWebsiteArticleCandidate: validation });
     assert.deepEqual(empty, []); assert.equal(validationCalls.length, callsBeforeNegativeCases, "empty, malformed, and navigation-only listings must not validate candidates"); assertNoRealIo("negative website extraction");
   }
-  assert.equal(fixtureHttpCalls, 12 + (2 * (env.scrapeRetryAttempts + 1)), "each parser path must use its injected fixture HTTP boundary");
+  assert.equal(fixtureHttpCalls, 12 + (2 * (env.scrapeRetryAttempts + 1)) + 5 + 3, "each parser path must use its injected fixture HTTP boundary");
   process.stdout.write("source parser contracts: PASS\\n");
 } finally {
   axios.defaults.adapter = original.axiosAdapter; http.request = original.httpRequest; https.request = original.httpsRequest; net.connect = original.netConnect; globalThis.fetch = original.fetch;

@@ -1,5 +1,4 @@
 import * as cheerio from "cheerio";
-import axios from "axios";
 import { URL } from "url";
 import { env } from "../config/env.js";
 import {
@@ -19,7 +18,13 @@ import {
   extractOfsSecurityPrintingInsightItems,
   OFS_SECURITY_PRINTING_INSIGHTS_URL,
 } from "./sourceExtractors/ofsInsightsExtractor.js";
+import {
+  extractPpgTeslinNewsroomItems,
+  PPG_TESLIN_NEWSROOM_URL,
+} from "./sourceExtractors/ppgTeslinExtractor.js";
+import { extractVttNewsItems } from "./sourceExtractors/vttNewsExtractor.js";
 import { fetchWebsiteHtml } from "./sourceExtractors/websiteHtmlFetcher.js";
+import { extractAtomLinkHref, extractItemSourceMetadata } from "./sourceExtractors/feedItemMetadata.js";
 export { fetchAndParseRss } from "./sourceExtractors/rssFeedExtractor.js";
 import { fetchAndParseRss } from "./sourceExtractors/rssFeedExtractor.js";
 import { classifyArticleForIngest } from "./articleClassificationService.js";
@@ -148,10 +153,6 @@ const VTT_NEWS_URL = "https://www.vttresearch.com/en/news-stories/news-and-stori
 const SOUTH_AFRICAN_RESERVE_BANK_RSS_URL = "https://www.resbank.co.za/bin/sarb/solr/publications/rss";
 const SOUTH_AFRICAN_RESERVE_BANK_SITE_URL = "https://www.resbank.co.za";
 const KINEGRAM_INSIGHTS_URL = "https://www.kinegram.com/events-insights/insights";
-const PPG_TESLIN_NEWSROOM_URL = "https://news.ppg.com/home/default.aspx";
-const PPG_TESLIN_PRESS_RELEASE_API_URL =
-  "https://news.ppg.com/feed/PressRelease.svc/GetPressReleaseList";
-const PPG_TESLIN_NEWSROOM_MAX_CANDIDATES = 100;
 const MUEHLBAUER_NEWS_URL = "https://www.muehlbauer.de/news-events/news/";
 const MUEHLBAUER_NEWS_MAX_CANDIDATES = 24;
 const KOENIG_BAUER_PRESS_RELEASES_URL = "https://www.koenig-bauer.com/en/newsroom/press-releases";
@@ -3111,72 +3112,6 @@ async function extractLinxensNewsItems(feed, $, pageUrl) {
   return validatedItems;
 }
 
-async function extractVttNewsItems(feed, $, pageUrl) {
-  const discoveredCandidates = [];
-  const seenLinks = new Set();
-
-  $(".view--news-and-ideas .views-row, .views-infinite-scroll-content-wrapper .views-row")
-    .toArray()
-    .forEach((block) => {
-      const node = $(block);
-      const href = node.find("a.card__url[href*='/en/news-and-ideas/']").first().attr("href") || "";
-      const link = resolveRelativeWebsiteLink(href, pageUrl);
-      if (!matchesWebsiteSourceCandidatePolicy(feed, link)) {
-        return;
-      }
-      const canonicalLink = canonicalizeUrl(link);
-      if (!canonicalLink || seenLinks.has(canonicalLink)) {
-        return;
-      }
-
-      const rawText = sanitizeFeedText(node.text(), "");
-      const text = sanitizeFeedText(node.find(".node__title, .card__title--content").first().text(), "");
-      if (!text) {
-        return;
-      }
-
-      seenLinks.add(canonicalLink);
-      discoveredCandidates.push({
-        title: text,
-        link,
-        excerpt: sanitizeFeedText(node.find(".card__body, .card__content").text(), ""),
-        date:
-          parseWebsiteDate(node.find(".published-at time").first().attr("datetime") || "") ||
-          parseWebsiteDateFromText(node.find(".published-at time").first().text()) ||
-          parseWebsiteDateFromText(rawText),
-      });
-    });
-
-  const validatedItems = [];
-  for (const candidate of discoveredCandidates) {
-    const resolvedDate = candidate.date || (await fetchWebsitePublishedDateForLink(candidate.link));
-    if (!shouldBypassDedicatedVendorSourceRelevance(feed) && !articleMatchesSourceRelevanceRule(feed, {
-      title: candidate.title,
-      link: candidate.link,
-      contentSnippet: candidate.excerpt || "",
-    })) {
-      continue;
-    }
-
-    validatedItems.push({
-      title: candidate.title,
-      link: candidate.link,
-      isoDate: resolvedDate ? resolvedDate.toISOString() : "",
-      contentSnippet: candidate.excerpt || "",
-      author: "",
-      source: getSourceName(candidate.link),
-    });
-  }
-
-  logTrackedVendorWebsiteFeedState(feed, "extract-vtt-complete", {
-    discoveredCount: discoveredCandidates.length,
-    validatedCount: validatedItems.length,
-    pageUrl,
-  });
-
-  return validatedItems;
-}
-
 async function extractKinegramInsightsItems(feed, $, pageUrl) {
   const discoveredCandidates = [];
   const seenLinks = new Set();
@@ -4604,91 +4539,6 @@ function extractIcaoTripItems() {
   return [];
 }
 
-function toAbsolutePpgNewsroomUrl(value) {
-  const raw = String(value || "").trim();
-  if (!raw) {
-    return "";
-  }
-
-  try {
-    return new URL(raw, PPG_TESLIN_NEWSROOM_URL).toString();
-  } catch {
-    return "";
-  }
-}
-
-function getPpgNewsroomImage(item) {
-  const media = Array.isArray(item?.MediaCollection) ? item.MediaCollection : [];
-  const mediaFiles = Array.isArray(item?.MediaFiles) ? item.MediaFiles : [];
-  return (
-    toAbsolutePpgNewsroomUrl(media.find((entry) => entry?.SourceUrl)?.SourceUrl) ||
-    toAbsolutePpgNewsroomUrl(mediaFiles.find((entry) => entry?.ThumbnailPath)?.ThumbnailPath) ||
-    toAbsolutePpgNewsroomUrl(mediaFiles.find((entry) => entry?.Path)?.Path)
-  );
-}
-
-async function extractPpgTeslinNewsroomItems(feed) {
-  // PPG's public Q4 endpoint is the structured data source behind its
-  // Cloudflare-protected newsroom.  It gives us dated press-release metadata
-  // without scraping a browser-rendered page.
-  const response = await axios.get(PPG_TESLIN_PRESS_RELEASE_API_URL, {
-    timeout: env.requestTimeoutMs,
-    maxContentLength: env.sourceResponseMaxBytes,
-    maxBodyLength: env.sourceResponseMaxBytes,
-    headers: {
-      "User-Agent": "RSS Monitor Dashboard/2.0",
-      Accept: "application/json",
-    },
-    params: {
-      LanguageId: 1,
-      pageSize: PPG_TESLIN_NEWSROOM_MAX_CANDIDATES,
-      pageNumber: 0,
-      tagList: "",
-      includeTags: true,
-      year: -1,
-      excludeSelection: 1,
-      // Includes the release body so the relevance rule can make a cautious
-      // decision when a headline alone does not mention TESLIN or credentials.
-      bodyType: 2,
-      pressReleaseDateFilter: 3,
-      categoryId: "1cb807d2-208f-4bc3-9133-6a9ad45ac3b0",
-    },
-    validateStatus: (status) => status >= 200 && status < 400,
-  });
-
-  const releases = Array.isArray(response.data?.GetPressReleaseListResult)
-    ? response.data.GetPressReleaseListResult
-    : [];
-  const items = [];
-  const seenLinks = new Set();
-
-  for (const release of releases) {
-    const title = sanitizeFeedText(release?.Headline || "", "");
-    const link = canonicalizeUrl(toAbsolutePpgNewsroomUrl(release?.LinkToDetailPage));
-    const contentSnippet = sanitizeFeedText(release?.Body || release?.ShortBody || "", "");
-    if (!title || !link || seenLinks.has(link)) {
-      continue;
-    }
-
-    if (!articleMatchesSourceRelevanceRule(feed, { title, link, contentSnippet })) {
-      continue;
-    }
-
-    seenLinks.add(link);
-    items.push({
-      title,
-      link,
-      isoDate: release?.PressReleaseDate || "",
-      image: getPpgNewsroomImage(release),
-      contentSnippet,
-      author: "",
-      source: "PPG",
-    });
-  }
-
-  return items;
-}
-
 function inferMuehlbauerNewsYearDate(link) {
   const match = String(link || "").match(/\/news-events\/news\/(20\d{2})\//i);
   return match ? new Date(`${match[1]}-01-01T12:00:00.000Z`) : null;
@@ -4990,7 +4840,16 @@ export async function extractWebsiteItems(feed, dependencies = {}) {
 
   if (isVttNewsFeed(feed)) {
     console.log(`Using dedicated website extractor: vtt for source ${feed.id}`);
-    const items = await extractVttNewsItems(feed, $, fetchedUrl);
+    const items = await extractVttNewsItems(feed, $, fetchedUrl, {
+      resolveRelativeWebsiteLink,
+      matchesWebsiteSourceCandidatePolicy,
+      parseWebsiteDate,
+      parseWebsiteDateFromText,
+      fetchWebsitePublishedDateForLink,
+      shouldBypassDedicatedVendorSourceRelevance,
+      getSourceName,
+      logTrackedVendorWebsiteFeedState,
+    });
     console.log(`Extracted ${items.length} candidate website items for source ${feed.id}`);
     return items;
   }
@@ -5120,43 +4979,6 @@ export async function extractWebsiteItems(feed, dependencies = {}) {
   return items;
 }
 
-function extractAtomLinkHref(linkValue) {
-  if (!linkValue) {
-    return "";
-  }
-
-  if (typeof linkValue === "string") {
-    return linkValue;
-  }
-
-  if (Array.isArray(linkValue)) {
-    for (const entry of linkValue) {
-      const href = extractAtomLinkHref(entry);
-      if (href) {
-        return href;
-      }
-    }
-
-    return "";
-  }
-
-  if (typeof linkValue === "object") {
-    if (typeof linkValue.href === "string" && linkValue.href.trim()) {
-      return linkValue.href;
-    }
-
-    if (typeof linkValue.url === "string" && linkValue.url.trim()) {
-      return linkValue.url;
-    }
-
-    if (linkValue.$ && typeof linkValue.$.href === "string" && linkValue.$.href.trim()) {
-      return linkValue.$.href;
-    }
-  }
-
-  return "";
-}
-
 function resolveItemLink(item, feed = null) {
   const candidates = [
     item?.link,
@@ -5193,39 +5015,6 @@ function isGoogleAlertsFeed(feed) {
   } catch {
     return false;
   }
-}
-
-function extractItemSourceMetadata(item) {
-  const entries = Array.isArray(item?.source) ? item.source : item?.source ? [item.source] : [];
-
-  for (const entry of entries) {
-    if (typeof entry === "string") {
-      const name = sanitizeFeedText(entry, "");
-      if (name) {
-        return { name, url: "" };
-      }
-      continue;
-    }
-
-    if (!entry || typeof entry !== "object") {
-      continue;
-    }
-
-    const name = sanitizeFeedText(
-      entry._ || entry.text || entry.name || entry.title || "",
-      ""
-    );
-    const url = normalizeText(
-      entry.url || entry.href || entry.$?.url || entry.$?.href || entry["@_url"] || entry["@_href"],
-      ""
-    );
-
-    if (name || url) {
-      return { name, url };
-    }
-  }
-
-  return { name: "", url: "" };
 }
 
 function normalizeItem(feed, item) {

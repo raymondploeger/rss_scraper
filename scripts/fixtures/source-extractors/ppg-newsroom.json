@@ -1,0 +1,57 @@
+{
+  "GetPressReleaseListResult": [
+    {
+      "Headline": "<strong>TESLIN &amp; credential</strong> security release",
+      "LinkToDetailPage": "/home/teslin-credential-security.aspx?utm_source=synthetic#overview",
+      "Body": "<p>TESLIN supports secure <em>credential</em> documents.</p>",
+      "PressReleaseDate": "2025-03-04T05:06:07.000Z",
+      "MediaCollection": [{ "SourceUrl": "/media/primary.jpg" }],
+      "MediaFiles": [{ "ThumbnailPath": "/media/thumbnail.jpg", "Path": "/media/path.jpg" }]
+    },
+    {
+      "Headline": "TESLIN credential thumbnail fallback",
+      "LinkToDetailPage": "/home/teslin-thumbnail.aspx",
+      "ShortBody": "TESLIN credential materials.",
+      "PressReleaseDate": "2025-03-05T05:06:07.000Z",
+      "MediaCollection": [],
+      "MediaFiles": [{ "ThumbnailPath": "/media/thumbnail-only.jpg", "Path": "/media/path-unused.jpg" }]
+    },
+    {
+      "Headline": "TESLIN credential path fallback",
+      "LinkToDetailPage": "/home/teslin-path.aspx",
+      "Body": "TESLIN credential materials.",
+      "PressReleaseDate": "2025-03-06T05:06:07.000Z",
+      "MediaFiles": [{ "Path": "/media/path-only.jpg" }]
+    },
+    {
+      "Headline": "TESLIN credential without image",
+      "LinkToDetailPage": "/home/teslin-no-image.aspx",
+      "Body": "TESLIN credential materials.",
+      "PressReleaseDate": "2025-03-07T05:06:07.000Z"
+    },
+    {
+      "Headline": "   ",
+      "LinkToDetailPage": "/home/missing-title.aspx",
+      "Body": "TESLIN credential materials."
+    },
+    {
+      "Headline": "TESLIN credential missing link",
+      "Body": "TESLIN credential materials."
+    },
+    {
+      "Headline": "TESLIN credential malformed link",
+      "LinkToDetailPage": "http://[",
+      "Body": "TESLIN credential materials."
+    },
+    {
+      "Headline": "TESLIN credential duplicate",
+      "LinkToDetailPage": "https://news.ppg.com/home/teslin-credential-security.aspx",
+      "Body": "TESLIN credential materials."
+    },
+    {
+      "Headline": "PPG introduces a new corporate paint finish",
+      "LinkToDetailPage": "/home/corporate-paint.aspx",
+      "Body": "A corporate paint release for industrial coatings."
+    }
+  ]
+}
