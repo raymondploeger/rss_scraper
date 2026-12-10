@@ -236,6 +236,170 @@ try {
   } finally {
     axios.get = originalVttAxiosGet;
   }
+  const kinegramUrl = "https://www.kinegram.com/events-insights/insights";
+  const kinegramFeed = { id: "kinegram", name: "OVD Kinegram Insights", rssUrl: kinegramUrl, sourceType: "website", topic: "General" };
+  const kinegramListingRequests = [];
+  const kinegramPrimaryUrl = "https://www.kinegram.com/events-insights/details/synthetic-primary";
+  const kinegramListingDateUrl = "https://www.kinegram.com/events-insights/details/synthetic-listing-date";
+  const kinegramFetchDateUrl = "https://www.kinegram.com/events-insights/details/synthetic-fetch-date";
+  const kinegramNearbyUrl = "https://www.kinegram.com/events-insights/details/synthetic-nearby-heading";
+  const kinegramRejectedUrl = "https://www.kinegram.com/events-insights/details/synthetic-rejected";
+  const kinegramFailureUrl = "https://www.kinegram.com/events-insights/details/synthetic-validation-failure";
+  const kinegramArticle = await fixture("kinegram-article.html");
+  const kinegramUndatedArticle = kinegramArticle.replace('<meta property="article:published_time" content="2025-05-01T02:03:04.000Z">', "");
+  const kinegramFallbackArticle = kinegramUndatedArticle.replace("</head>", '<meta property="article:published_time" content="2025-07-03T04:05:06.000Z"></head>');
+  const originalKinegramAxiosGet = axios.get;
+  try {
+    const kinegramArticleRequests = [];
+    const perUrlCalls = new Map();
+    axios.get = async (url, options) => {
+      fixtureHttpCalls += 1;
+      kinegramArticleRequests.push({ url, options });
+      assertWebsiteRequest({ url, options }, url);
+      perUrlCalls.set(url, (perUrlCalls.get(url) || 0) + 1);
+      if (url === kinegramFailureUrl) throw new Error("Synthetic Kinegram validation fetch failure");
+      if (url === kinegramRejectedUrl) return { data: "<html><head><title>Synthetic rejected article</title></head><body>no article signals</body></html>", request: { res: { responseUrl: url } } };
+      if (url === kinegramListingDateUrl) return { data: kinegramUndatedArticle, request: { res: { responseUrl: url } } };
+      if (url === kinegramFetchDateUrl) return { data: perUrlCalls.get(url) === 1 ? kinegramUndatedArticle : kinegramFallbackArticle, request: { res: { responseUrl: url } } };
+      if ([kinegramPrimaryUrl, kinegramNearbyUrl].includes(url)) return { data: kinegramArticle, request: { res: { responseUrl: url } } };
+      throw new Error(`Unexpected synthetic Kinegram URL: ${url}`);
+    };
+    const kinegramItems = await extractWebsiteItems(kinegramFeed, {
+      httpClient: { get: async (url, options) => {
+        fixtureHttpCalls += 1;
+        kinegramListingRequests.push({ url, options });
+        return { data: await fixture("kinegram-listing.html"), request: { res: { responseUrl: kinegramUrl } } };
+      } },
+      validateWebsiteArticleCandidate: async () => { throw new Error("Kinegram must ignore injected validator poison guard"); },
+    });
+    assert.deepEqual(kinegramItems, [
+      { title: "Synthetic validated Kinegram article", link: kinegramPrimaryUrl, isoDate: "2025-05-01T02:03:04.000Z", image: "https://www.kinegram.com/assets/synthetic-meaningful.jpg", contentSnippet: "These deliberately synthetic article words provide a sufficiently substantial article body for the real validator to recognize article-shaped content without claiming anything about a live Kinegram publication or its availability.", author: "", source: "kinegram.com" },
+      { title: "Synthetic validated Kinegram article", link: kinegramListingDateUrl, isoDate: "2025-06-02T03:04:05.000Z", image: "https://www.kinegram.com/assets/synthetic-meaningful.jpg", contentSnippet: "These deliberately synthetic article words provide a sufficiently substantial article body for the real validator to recognize article-shaped content without claiming anything about a live Kinegram publication or its availability.", author: "", source: "kinegram.com" },
+      { title: "Synthetic validated Kinegram article", link: kinegramFetchDateUrl, isoDate: "2025-07-03T04:05:06.000Z", image: "https://www.kinegram.com/assets/synthetic-meaningful.jpg", contentSnippet: "These deliberately synthetic article words provide a sufficiently substantial article body for the real validator to recognize article-shaped content without claiming anything about a live Kinegram publication or its availability.", author: "", source: "kinegram.com" },
+      { title: "Synthetic validated Kinegram article", link: kinegramNearbyUrl, isoDate: "2025-05-01T02:03:04.000Z", image: "https://www.kinegram.com/assets/synthetic-meaningful.jpg", contentSnippet: "These deliberately synthetic article words provide a sufficiently substantial article body for the real validator to recognize article-shaped content without claiming anything about a live Kinegram publication or its availability.", author: "", source: "kinegram.com" },
+    ], "Kinegram uses its real dispatcher, candidate policy, shared heading/date helpers, and private article validator");
+    assert.deepEqual(kinegramListingRequests.map(({ url }) => url), [kinegramUrl], "Kinegram keeps its exact listing URL");
+    assertWebsiteRequest(kinegramListingRequests[0], kinegramUrl);
+    assert.deepEqual(kinegramArticleRequests.map(({ url }) => url), [
+      kinegramPrimaryUrl, kinegramListingDateUrl, kinegramListingDateUrl, kinegramFetchDateUrl, kinegramFetchDateUrl, kinegramNearbyUrl, kinegramRejectedUrl,
+      ...Array(env.scrapeRetryAttempts + 1).fill(kinegramFailureUrl),
+    ], "Kinegram makes the independently expected validation and date-fallback requests");
+    assertNoRealIo("Kinegram listing, validation, and date fallbacks");
+    const kinegramEmptyRequests = [];
+    assert.deepEqual(await extractWebsiteItems(kinegramFeed, { httpClient: { get: async (url, options) => {
+      fixtureHttpCalls += 1;
+      kinegramEmptyRequests.push({ url, options });
+      return { data: "<html><body><nav><a href='/events-insights/overview'>Navigation only</a></nav></body></html>", request: { res: { responseUrl: kinegramUrl } } };
+    } } }), [], "Kinegram legitimate empty listings return no items");
+    assert.equal(kinegramEmptyRequests.length, 1, "Kinegram empty listing makes one injected HTTP request");
+    assertWebsiteRequest(kinegramEmptyRequests[0], kinegramUrl);
+    assertNoRealIo("Kinegram empty listing");
+  } finally {
+    axios.get = originalKinegramAxiosGet;
+  }
+  const polyvantisUrl = "https://www.polyvantis.com/en/press";
+  const polyvantisFeed = { id: "polyvantis", name: "POLYVANTIS Press", rssUrl: polyvantisUrl, sourceType: "website", topic: "General" };
+  const polyvantisPrimaryUrl = "https://www.polyvantis.com/en/press/synthetic-primary";
+  const polyvantisChildHeadingUrl = "https://www.polyvantis.com/en/press/synthetic-child-heading";
+  const polyvantisContainerUrl = "https://www.polyvantis.com/en/press/synthetic-container";
+  const polyvantisAnchorUrl = "https://www.polyvantis.com/en/press/synthetic-anchor";
+  const polyvantisMissingDateUrl = "https://www.polyvantis.com/en/press/synthetic-missing-date";
+  const polyvantisWrongSourceUrl = "https://www.polyvantis.com/en/press/synthetic-wrong-source";
+  const polyvantisCopyUrl = "https://www.polyvantis.com/en/press/synthetic-copy";
+  const polyvantisFailureUrl = "https://www.polyvantis.com/en/press/synthetic-failure";
+  const polyvantisArticle = await fixture("polyvantis-article.html");
+  const polyvantisListingRequests = [];
+  const originalPolyvantisAxiosGet = axios.get;
+  try {
+    const polyvantisArticleRequests = [];
+    const polyvantisPerUrlCalls = new Map();
+    axios.get = async (url, options) => {
+      fixtureHttpCalls += 1;
+      polyvantisArticleRequests.push({ url, options });
+      assertWebsiteRequest({ url, options }, url);
+      polyvantisPerUrlCalls.set(url, (polyvantisPerUrlCalls.get(url) || 0) + 1);
+      if (url === polyvantisFailureUrl) throw new Error("Synthetic Polyvantis article fetch failure");
+      if (url === polyvantisContainerUrl || url === polyvantisAnchorUrl) return { data: "", request: { res: { responseUrl: url } } };
+      if (url === polyvantisWrongSourceUrl) return { data: polyvantisArticle.replace('/en/press/synthetic-primary-resolved', 'https://fixtures.invalid/en/not-press/not-polyvantis'), request: { res: { responseUrl: url } } };
+      if (url === polyvantisCopyUrl) return { data: polyvantisArticle.replace('/en/press/synthetic-primary-resolved', '/en/press/synthetic-copy-copy'), request: { res: { responseUrl: url } } };
+      if (url === polyvantisMissingDateUrl || url === "https://www.polyvantis.com/en/press/synthetic-missing-date-redirected") {
+        const undated = polyvantisArticle.replace('<link rel="canonical" href="/en/press/synthetic-primary-resolved">', '').replace('<meta property="article:published_time" content="2025-01-12T03:04:05.000Z">', '');
+        return { data: url === polyvantisMissingDateUrl ? undated : undated.replace('</head>', '<meta property="article:published_time" content="2025-04-13T04:05:06.000Z"></head>'), request: { res: { responseUrl: "https://www.polyvantis.com/en/press/synthetic-missing-date-redirected" } } };
+      }
+      if (url === polyvantisChildHeadingUrl) {
+        return { data: polyvantisArticle.replace('<link rel="canonical" href="/en/press/synthetic-primary-resolved">', '').replace('<h1>Synthetic Polyvantis resolved heading</h1>', '').replace('Synthetic Polyvantis document title', 'Synthetic Polyvantis document title fallback').replace('</head>', '<meta property="og:title" content="Synthetic Polyvantis OG title"></head>'), request: { res: { responseUrl: "https://www.polyvantis.com/en/press/synthetic-child-heading-redirected" } } };
+      }
+      if (url === polyvantisPrimaryUrl) return { data: polyvantisArticle, request: { res: { responseUrl: polyvantisPrimaryUrl } } };
+      throw new Error(`Unexpected synthetic Polyvantis URL: ${url}`);
+    };
+    const polyvantisItems = await extractWebsiteItems(polyvantisFeed, {
+      httpClient: { get: async (url, options) => {
+        fixtureHttpCalls += 1;
+        polyvantisListingRequests.push({ url, options });
+        return { data: await fixture("polyvantis-listing.html"), request: { res: { responseUrl: polyvantisUrl } } };
+      } },
+      validateWebsiteArticleCandidate: async () => { throw new Error("Polyvantis must ignore generic validator injection"); },
+    });
+    assert.deepEqual(polyvantisItems, [
+      { title: "Synthetic Polyvantis resolved heading", link: "https://www.polyvantis.com/en/press/synthetic-primary-resolved", isoDate: "2025-01-12T03:04:05.000Z", contentSnippet: "These deliberately synthetic Polyvantis article words provide a sufficiently substantial body for the offline extractor contract without asserting anything about a live publication, availability, or production source content.", author: "", source: "polyvantis.com" },
+      { title: "Synthetic Polyvantis OG title", link: "https://www.polyvantis.com/en/press/synthetic-child-heading-redirected", isoDate: "2025-01-12T03:04:05.000Z", contentSnippet: "These deliberately synthetic Polyvantis article words provide a sufficiently substantial body for the offline extractor contract without asserting anything about a live publication, availability, or production source content.", author: "", source: "polyvantis.com" },
+      { title: "Synthetic Polyvantis container heading", link: polyvantisContainerUrl, isoDate: "2025-03-11T00:00:00.000Z", contentSnippet: "More 11. March 2025", author: "", source: "polyvantis.com" },
+      { title: "Synthetic Polyvantis anchor title", link: polyvantisAnchorUrl, isoDate: "2025-03-12T00:00:00.000Z", contentSnippet: "12 March 2025", author: "", source: "polyvantis.com" },
+      { title: "Synthetic Polyvantis resolved heading", link: "https://www.polyvantis.com/en/press/synthetic-missing-date-redirected", isoDate: "2025-04-13T04:05:06.000Z", contentSnippet: "These deliberately synthetic Polyvantis article words provide a sufficiently substantial body for the offline extractor contract without asserting anything about a live publication, availability, or production source content.", author: "", source: "polyvantis.com" },
+    ], "Polyvantis uses its real dispatcher, listing selector shapes, shared fetcher, source policy, canonical resolution, and date fallback");
+    assert.deepEqual(polyvantisListingRequests.map(({ url }) => url), [polyvantisUrl], "Polyvantis keeps its exact listing URL");
+    assertWebsiteRequest(polyvantisListingRequests[0], polyvantisUrl);
+    assert.deepEqual(polyvantisArticleRequests.map(({ url }) => url), [
+      polyvantisPrimaryUrl, polyvantisChildHeadingUrl, polyvantisContainerUrl, polyvantisAnchorUrl, polyvantisMissingDateUrl, "https://www.polyvantis.com/en/press/synthetic-missing-date-redirected",
+      polyvantisWrongSourceUrl, polyvantisCopyUrl, ...Array(env.scrapeRetryAttempts + 1).fill(polyvantisFailureUrl),
+    ], "Polyvantis makes the independently expected article, canonical-rejection, date-fallback, and retry requests");
+    assertNoRealIo("Polyvantis listing, article resolution, and date fallback");
+    const emptyPolyvantisRequests = [];
+    assert.deepEqual(await extractWebsiteItems(polyvantisFeed, { httpClient: { get: async (url, options) => {
+      fixtureHttpCalls += 1;
+      emptyPolyvantisRequests.push({ url, options });
+      return { data: "<html><body><main><nav><a href='/en/press'>Navigation only</a></nav></main></body></html>", request: { res: { responseUrl: polyvantisUrl } } };
+    } } }), [], "Polyvantis legitimate empty listings return no items");
+    assert.equal(emptyPolyvantisRequests.length, 1, "Polyvantis empty listing performs one injected HTTP request");
+    assertWebsiteRequest(emptyPolyvantisRequests[0], polyvantisUrl);
+    assertNoRealIo("Polyvantis empty listing");
+  } finally {
+    axios.get = originalPolyvantisAxiosGet;
+  }
+  const landqartUrl = "https://www.landqart.com/en/stories/news";
+  const landqartFeed = { id: "landqart", name: "Landqart News", rssUrl: landqartUrl, sourceType: "website", topic: "General" };
+  const originalLandqartAxiosGet = axios.get;
+  try {
+    const landqartRequests = [];
+    axios.get = async (url, options) => {
+      fixtureHttpCalls += 1;
+      landqartRequests.push({ url, options });
+      return { data: await fixture("landqart-listing.html"), request: { res: { responseUrl: landqartUrl } } };
+    };
+    const landqartItems = await extractWebsiteItems(landqartFeed, {
+      validateWebsiteArticleCandidate: async () => { throw new Error("Landqart must ignore generic validator injection"); },
+    });
+    assert.deepEqual(landqartItems, [
+      { title: "Synthetic Landqart nearby heading", link: "https://www.landqart.com/en/stories/news/synthetic-heading", isoDate: "2025-08-01T02:03:04.000Z", contentSnippet: "Synthetic Landqart heading excerpt.", author: "", source: "landqart.com" },
+      { title: "Synthetic Landqart generic heading", link: "https://www.landqart.com/en/stories/news/synthetic-generic", isoDate: "2025-08-02T00:00:00.000Z", contentSnippet: "Synthetic Landqart generic action excerpt.", author: "", source: "landqart.com" },
+      { title: "Synthetic Landqart anchor fallback", link: "https://www.landqart.com/en/stories/news/synthetic-anchor", isoDate: "2025-08-03T00:00:00.000Z", contentSnippet: "Synthetic Landqart anchor fallback excerpt.", author: "", source: "landqart.com" },
+      { title: "Synthetic Landqart undated heading", link: "https://www.landqart.com/en/stories/news/synthetic-undated", isoDate: "", contentSnippet: "Synthetic Landqart undated excerpt.", author: "", source: "landqart.com" },
+    ], "Landqart uses its real dispatcher, shared heading/date helpers, source policy, relevance bypass, and canonical deduplication without article fetches");
+    assert.deepEqual(landqartRequests.map(({ url }) => url), [landqartUrl], "Landqart makes exactly one listing request and no article fetches");
+    assertWebsiteRequest(landqartRequests[0], landqartUrl);
+    assertNoRealIo("Landqart listing extraction");
+    const emptyLandqartRequests = [];
+    assert.deepEqual(await extractWebsiteItems(landqartFeed, { httpClient: { get: async (url, options) => {
+      fixtureHttpCalls += 1;
+      emptyLandqartRequests.push({ url, options });
+      return { data: "<html><body><main><nav><a href='/en/stories/news'>Navigation only</a></nav></main></body></html>", request: { res: { responseUrl: landqartUrl } } };
+    } } }), [], "Landqart legitimate empty listings return no items");
+    assert.equal(emptyLandqartRequests.length, 1, "Landqart empty listing performs one injected HTTP request");
+    assertWebsiteRequest(emptyLandqartRequests[0], landqartUrl);
+    assertNoRealIo("Landqart empty listing");
+  } finally {
+    axios.get = originalLandqartAxiosGet;
+  }
   const ofs = await extractWebsiteItems({ id: "ofs", name: "Synthetic OFS", rssUrl: "https://ofs.ch/en/insights", sourceType: "website", topic: "General" }, { httpClient: makeHttp(await fixture("ofs-embedded.json.html")), validateWebsiteArticleCandidate: validation });
   assert.equal(ofs.length, 1); assert.deepEqual(validationCalls.at(-1), { link: "https://ofs.ch/en/synthetic-insight", title: "Synthetic banknote security printing insight" }, "OFS embedded fields are parser output passed to validation"); assert.equal(ofs[0].title, "Validated: Synthetic banknote security printing insight"); assert.equal(ofs[0].image, "https://fixtures.invalid/validated.jpg"); assert.equal(ofs[0].contentSnippet, "Validated synthetic snippet.");
   assertNoRealIo("OFS embedded JSON extraction");
@@ -247,7 +411,8 @@ try {
     const empty = await extractWebsiteItems({ id: "empty", name: "Synthetic empty", rssUrl: "https://ofs.ch/en/insights", sourceType: "website", topic: "General" }, { httpClient: makeHttp(body), validateWebsiteArticleCandidate: validation });
     assert.deepEqual(empty, []); assert.equal(validationCalls.length, callsBeforeNegativeCases, "empty, malformed, and navigation-only listings must not validate candidates"); assertNoRealIo("negative website extraction");
   }
-  assert.equal(fixtureHttpCalls, 12 + (2 * (env.scrapeRetryAttempts + 1)) + 5 + 3, "each parser path must use its injected fixture HTTP boundary");
+  const expectedLandqartFixtureHttpCalls = 1 + 1;
+  assert.equal(fixtureHttpCalls, 12 + (2 * (env.scrapeRetryAttempts + 1)) + 5 + 3 + 10 + env.scrapeRetryAttempts + 11 + env.scrapeRetryAttempts + expectedLandqartFixtureHttpCalls, "each parser path must use its injected fixture HTTP boundary");
   process.stdout.write("source parser contracts: PASS\\n");
 } finally {
   axios.defaults.adapter = original.axiosAdapter; http.request = original.httpRequest; https.request = original.httpsRequest; net.connect = original.netConnect; globalThis.fetch = original.fetch;

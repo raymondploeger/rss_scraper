@@ -23,6 +23,9 @@ import {
   PPG_TESLIN_NEWSROOM_URL,
 } from "./sourceExtractors/ppgTeslinExtractor.js";
 import { extractVttNewsItems } from "./sourceExtractors/vttNewsExtractor.js";
+import { extractKinegramInsightsItems } from "./sourceExtractors/kinegramInsightsExtractor.js";
+import { extractPolyvantisPressItems } from "./sourceExtractors/polyvantisPressExtractor.js";
+import { extractLandqartNewsItems } from "./sourceExtractors/landqartNewsExtractor.js";
 import { fetchWebsiteHtml } from "./sourceExtractors/websiteHtmlFetcher.js";
 import { extractAtomLinkHref, extractItemSourceMetadata } from "./sourceExtractors/feedItemMetadata.js";
 export { fetchAndParseRss } from "./sourceExtractors/rssFeedExtractor.js";
@@ -2808,220 +2811,6 @@ async function extractIqStructuresNewsroomItems(feed, $, pageUrl) {
   return items;
 }
 
-function buildLandqartNewsCandidate($, anchor, pageUrl) {
-  const node = $(anchor);
-  const href = node.attr("href") || "";
-  const link = resolveRelativeWebsiteLink(href, pageUrl);
-  if (!link) {
-    return null;
-  }
-
-  const title =
-    findNearbyWebsiteHeadingText($, node) ||
-    (isGenericWebsiteActionLabel(node.text()) ? "" : sanitizeFeedText(node.text(), ""));
-  const excerpt =
-    sanitizeFeedText(node.prevAll("p").first().text(), "") ||
-    sanitizeFeedText(node.closest("li, article, div").find("p").first().text(), "");
-  const date =
-    findNearbyWebsiteDate($, node) ||
-    parseWebsiteDate(node.closest("li, article, div").find("time").first().attr("datetime") || "") ||
-    parseWebsiteDateFromText(node.prevAll().text()) ||
-    parseWebsiteDateFromText(node.closest("li, article, div").text());
-
-  return {
-    title,
-    link,
-    excerpt,
-    date,
-  };
-}
-
-async function extractLandqartNewsItems(feed, $, pageUrl) {
-  const discoveredCandidates = [];
-  const seenLinks = new Set();
-
-  $("main a[href*='/en/stories/news/'], a[href*='/en/stories/news/']")
-    .toArray()
-    .forEach((anchor) => {
-      const href = $(anchor).attr("href") || "";
-      const link = resolveRelativeWebsiteLink(href, pageUrl);
-      if (!matchesWebsiteSourceCandidatePolicy(feed, link)) {
-        return;
-      }
-
-      const canonicalLink = canonicalizeUrl(link);
-      if (!canonicalLink || seenLinks.has(canonicalLink)) {
-        return;
-      }
-
-      const candidate = buildLandqartNewsCandidate($, anchor, pageUrl);
-      if (!candidate?.title || !candidate.link) {
-        return;
-      }
-
-      seenLinks.add(canonicalLink);
-      discoveredCandidates.push(candidate);
-    });
-
-  const validatedItems = [];
-  for (const candidate of discoveredCandidates) {
-    if (!shouldBypassDedicatedVendorSourceRelevance(feed) && !articleMatchesSourceRelevanceRule(feed, {
-      title: candidate.title,
-      link: candidate.link,
-      contentSnippet: candidate.excerpt || "",
-    })) {
-      continue;
-    }
-
-    validatedItems.push({
-      title: candidate.title,
-      link: candidate.link,
-      isoDate: candidate.date ? candidate.date.toISOString() : "",
-      contentSnippet: candidate.excerpt || "",
-      author: "",
-      source: getSourceName(candidate.link),
-    });
-  }
-
-  logTrackedVendorWebsiteFeedState(feed, "extract-landqart-complete", {
-    discoveredCount: discoveredCandidates.length,
-    validatedCount: validatedItems.length,
-    pageUrl,
-  });
-
-  return validatedItems;
-}
-
-async function extractPolyvantisPressItems(feed, $, pageUrl) {
-  const discoveredCandidates = [];
-  const seenLinks = new Set();
-
-  $(".mod_newsarchive a[href*='/en/press/'], main a[href*='/en/press/']")
-    .toArray()
-    .forEach((anchor) => {
-      const node = $(anchor);
-      const href = node.attr("href") || "";
-      const link = resolveRelativeWebsiteLink(href, pageUrl);
-      if (!matchesWebsiteSourceCandidatePolicy(feed, link)) {
-        return;
-      }
-      const canonicalLink = canonicalizeUrl(link);
-      if (!canonicalLink || seenLinks.has(canonicalLink)) {
-        return;
-      }
-
-      const container = node.closest("article, li, div");
-      const rawText = sanitizeFeedText(
-        container.text() || node.text(),
-        ""
-      );
-      const dateMatch = rawText.match(/\b\d{1,2}\.\s+[A-Za-z]+\s+\d{4}\b/);
-      const title =
-        sanitizeFeedText(node.attr("title"), "") ||
-        sanitizeFeedText(node.find("h1, h2, h3, h4").first().text(), "") ||
-        sanitizeFeedText(container.find("h1, h2, h3, h4").first().text(), "") ||
-        sanitizeFeedText(node.text(), "");
-      if (!title || title.toLowerCase() === "more") {
-        return;
-      }
-
-      seenLinks.add(canonicalLink);
-      discoveredCandidates.push({
-        title,
-        link,
-        excerpt:
-          sanitizeFeedText(container.find("p").first().text(), "") ||
-          sanitizeFeedText(rawText.replace(title, "").replace(/\s*More\s*$/i, ""), "") ||
-          title,
-        date:
-          parseWebsiteDateFromText(container.find(".plexiglas-teaser__date").first().text()) ||
-          parseWebsiteDateFromText(dateMatch?.[0] || ""),
-      });
-    });
-
-  const validatedItems = [];
-  for (const candidate of discoveredCandidates) {
-    const resolvedCandidate = await (async () => {
-      try {
-        const response = await fetchWebsiteHtml(candidate.link);
-        const fetchedUrl = response.request?.res?.responseUrl || candidate.link;
-        const html = String(response.data || "");
-        if (!html) {
-          return candidate;
-        }
-
-        const articlePage = cheerio.load(html);
-        const canonicalHref =
-          articlePage("link[rel='canonical']").first().attr("href") ||
-          articlePage('link[rel="canonical"]').first().attr("href") ||
-          fetchedUrl;
-        const resolvedLink = resolveRelativeWebsiteLink(canonicalHref, fetchedUrl) || fetchedUrl;
-        if (
-          !matchesWebsiteSourceCandidatePolicy(feed, resolvedLink) ||
-          String(resolvedLink).toLowerCase().includes("-copy")
-        ) {
-          return null;
-        }
-
-        const resolvedTitle =
-          sanitizeFeedText(articlePage("h1").first().text(), "") ||
-          sanitizeFeedText(articlePage('meta[property="og:title"]').attr("content"), "") ||
-          sanitizeFeedText(articlePage("title").first().text(), "") ||
-          candidate.title;
-        const resolvedExcerpt =
-          extractWebsiteArticleBody(articlePage) ||
-          sanitizeFeedText(articlePage('meta[property="og:description"]').attr("content"), "") ||
-          candidate.excerpt ||
-          resolvedTitle;
-        const resolvedDate =
-          extractWebsitePublishedDate(articlePage, resolvedLink) ||
-          candidate.date ||
-          null;
-
-        return {
-          ...candidate,
-          title: resolvedTitle || candidate.title,
-          link: resolvedLink,
-          excerpt: resolvedExcerpt || candidate.excerpt || "",
-          date: resolvedDate,
-        };
-      } catch {
-        return null;
-      }
-    })();
-
-    if (!resolvedCandidate?.title || !resolvedCandidate.link) {
-      continue;
-    }
-
-    const resolvedDate = resolvedCandidate.date || (await fetchWebsitePublishedDateForLink(resolvedCandidate.link));
-    if (!shouldBypassDedicatedVendorSourceRelevance(feed) && !articleMatchesSourceRelevanceRule(feed, {
-      title: resolvedCandidate.title,
-      link: resolvedCandidate.link,
-      contentSnippet: resolvedCandidate.excerpt || "",
-    })) {
-      continue;
-    }
-
-    validatedItems.push({
-      title: resolvedCandidate.title,
-      link: resolvedCandidate.link,
-      isoDate: resolvedDate ? resolvedDate.toISOString() : "",
-      contentSnippet: resolvedCandidate.excerpt || "",
-      author: "",
-      source: getSourceName(resolvedCandidate.link),
-    });
-  }
-
-  logTrackedVendorWebsiteFeedState(feed, "extract-polyvantis-complete", {
-    discoveredCount: discoveredCandidates.length,
-    validatedCount: validatedItems.length,
-    pageUrl,
-  });
-
-  return validatedItems;
-}
-
 async function extractLinxensNewsItems(feed, $, pageUrl) {
   const discoveredCandidates = [];
   const seenLinks = new Set();
@@ -3104,78 +2893,6 @@ async function extractLinxensNewsItems(feed, $, pageUrl) {
   }
 
   logTrackedVendorWebsiteFeedState(feed, "extract-linxens-complete", {
-    discoveredCount: discoveredCandidates.length,
-    validatedCount: validatedItems.length,
-    pageUrl,
-  });
-
-  return validatedItems;
-}
-
-async function extractKinegramInsightsItems(feed, $, pageUrl) {
-  const discoveredCandidates = [];
-  const seenLinks = new Set();
-
-  $("a[href*='/events-insights/details/']")
-    .toArray()
-    .forEach((anchor) => {
-      const node = $(anchor);
-      const href = node.attr("href") || "";
-      const link = resolveRelativeWebsiteLink(href, pageUrl);
-      if (!matchesWebsiteSourceCandidatePolicy(feed, link)) {
-        return;
-      }
-      const canonicalLink = canonicalizeUrl(link);
-      if (!canonicalLink || seenLinks.has(canonicalLink)) {
-        return;
-      }
-
-      const title =
-        sanitizeFeedText(node.text(), "") ||
-        sanitizeFeedText(node.attr("title"), "") ||
-        findNearbyWebsiteHeadingText($, node);
-      if (!title) {
-        return;
-      }
-
-      seenLinks.add(canonicalLink);
-      discoveredCandidates.push({
-        title,
-        link,
-        excerpt: sanitizeFeedText(node.closest("article, li, div").text(), "").replace(title, "").trim(),
-        date: findNearbyWebsiteDate($, node),
-      });
-    });
-
-  const validatedItems = [];
-  for (const candidate of discoveredCandidates) {
-    const validated = await validateWebsiteArticleCandidate(candidate.link, candidate.title).catch(() => null);
-    if (!validated?.accepted) {
-      continue;
-    }
-
-    const resolvedLink = validated.canonicalLink || candidate.link;
-    if (!String(resolvedLink || "").includes("/events-insights/details/")) {
-      continue;
-    }
-
-    const resolvedDate =
-      (validated.isoDate ? new Date(validated.isoDate) : null) ||
-      (await fetchWebsitePublishedDateForLink(resolvedLink)) ||
-      candidate.date;
-
-    validatedItems.push({
-      title: validated.title || candidate.title,
-      link: resolvedLink,
-      isoDate: resolvedDate ? resolvedDate.toISOString() : "",
-      image: validated.image || "",
-      contentSnippet: validated.contentSnippet || candidate.excerpt || "",
-      author: "",
-      source: getSourceName(resolvedLink),
-    });
-  }
-
-  logTrackedVendorWebsiteFeedState(feed, "extract-kinegram-complete", {
     discoveredCount: discoveredCandidates.length,
     validatedCount: validatedItems.length,
     pageUrl,
@@ -4819,14 +4536,36 @@ export async function extractWebsiteItems(feed, dependencies = {}) {
 
   if (isLandqartNewsFeed(feed)) {
     console.log(`Using dedicated website extractor: landqart for source ${feed.id}`);
-    const items = await extractLandqartNewsItems(feed, $, fetchedUrl);
+    const items = await extractLandqartNewsItems(feed, $, fetchedUrl, {
+      resolveRelativeWebsiteLink,
+      matchesWebsiteSourceCandidatePolicy,
+      findNearbyWebsiteHeadingText,
+      isGenericWebsiteActionLabel,
+      findNearbyWebsiteDate,
+      parseWebsiteDate,
+      parseWebsiteDateFromText,
+      shouldBypassDedicatedVendorSourceRelevance,
+      getSourceName,
+      logTrackedVendorWebsiteFeedState,
+    });
     console.log(`Extracted ${items.length} candidate website items for source ${feed.id}`);
     return items;
   }
 
   if (isPolyvantisPressFeed(feed)) {
     console.log(`Using dedicated website extractor: polyvantis for source ${feed.id}`);
-    const items = await extractPolyvantisPressItems(feed, $, fetchedUrl);
+    const items = await extractPolyvantisPressItems(feed, $, fetchedUrl, {
+      resolveRelativeWebsiteLink,
+      matchesWebsiteSourceCandidatePolicy,
+      parseWebsiteDateFromText,
+      fetchWebsiteHtml,
+      extractWebsiteArticleBody,
+      extractWebsitePublishedDate,
+      fetchWebsitePublishedDateForLink,
+      shouldBypassDedicatedVendorSourceRelevance,
+      getSourceName,
+      logTrackedVendorWebsiteFeedState,
+    });
     console.log(`Extracted ${items.length} candidate website items for source ${feed.id}`);
     return items;
   }
@@ -4856,7 +4595,16 @@ export async function extractWebsiteItems(feed, dependencies = {}) {
 
   if (isKinegramInsightsFeed(feed)) {
     console.log(`Using dedicated website extractor: kinegram for source ${feed.id}`);
-    const items = await extractKinegramInsightsItems(feed, $, fetchedUrl);
+    const items = await extractKinegramInsightsItems(feed, $, fetchedUrl, {
+      resolveRelativeWebsiteLink,
+      matchesWebsiteSourceCandidatePolicy,
+      findNearbyWebsiteHeadingText,
+      findNearbyWebsiteDate,
+      validateWebsiteArticleCandidate,
+      fetchWebsitePublishedDateForLink,
+      getSourceName,
+      logTrackedVendorWebsiteFeedState,
+    });
     console.log(`Extracted ${items.length} candidate website items for source ${feed.id}`);
     return items;
   }
