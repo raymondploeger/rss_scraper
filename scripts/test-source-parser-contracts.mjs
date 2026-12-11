@@ -545,6 +545,100 @@ try {
   } finally {
     axios.get = originalKoenigAxiosGet;
   }
+  const atlanticUrl = "https://www.atlanticzeiser.com/en/news";
+  const atlanticFeed = { id: "atlantic-zeiser", name: "Atlantic Zeiser News", rssUrl: atlanticUrl, sourceType: "website", topic: "General" };
+  const atlanticListing = await fixture("atlantic-zeiser-listing.html");
+  const atlanticArchive = await fixture("atlantic-zeiser-archive.html");
+  const atlanticDuplicateUntitled = await fixture("atlantic-zeiser-duplicate-untitled.html");
+  const atlanticArticle = await fixture("atlantic-zeiser-article.html");
+  const atlanticRejected = await fixture("atlantic-zeiser-rejected.html");
+  let atlanticFixtureHttpCalls = 0;
+  const recordAtlanticCall = () => { fixtureHttpCalls += 1; atlanticFixtureHttpCalls += 1; };
+  const atlanticPrimaryUrl = "https://www.atlanticzeiser.com/en/news/synthetic-primary?utm_source=listing";
+  const atlanticRejectedUrl = "https://www.atlanticzeiser.com/en/news/synthetic-rejected";
+  const atlanticFailedUrl = "https://www.atlanticzeiser.com/en/news/synthetic-failed";
+  const originalAtlanticAxiosGet = axios.get;
+  try {
+    const atlanticSharedRequests = [];
+    axios.get = async (url, options) => {
+      recordAtlanticCall(); atlanticSharedRequests.push({ url, options }); assertWebsiteRequest({ url, options }, url);
+      if (url === `${atlanticUrl}?page=1`) return { data: atlanticDuplicateUntitled, request: { res: { responseUrl: `${atlanticUrl}?page=1` } } };
+      if (url === atlanticPrimaryUrl) return { data: atlanticArticle, request: { res: { responseUrl: url } } };
+      if (url === atlanticRejectedUrl) return { data: atlanticRejected, request: { res: { responseUrl: url } } };
+      if (url === atlanticFailedUrl) throw new Error("Synthetic Atlantic validation failure");
+      throw new Error(`Unexpected synthetic Atlantic URL: ${url}`);
+    };
+    const atlanticInitialRequests = [];
+    const atlanticItems = await extractWebsiteItems(atlanticFeed, {
+      httpClient: { get: async (url, options) => { recordAtlanticCall(); atlanticInitialRequests.push({ url, options }); assertWebsiteRequest({ url, options }, atlanticUrl); return { data: atlanticListing, request: { res: { responseUrl: atlanticUrl } } }; } },
+      validateWebsiteArticleCandidate: async () => { throw new Error("Atlantic Zeiser must ignore generic validator injection"); },
+    });
+    assert.deepEqual(atlanticItems, [{
+      title: "Synthetic Atlantic listing title wins", link: atlanticPrimaryUrl, isoDate: "2025-08-09T10:11:12.000Z",
+      image: "https://www.atlanticzeiser.com/media/listing-small.jpg",
+      contentSnippet: "These deliberately synthetic Atlantic Zeiser article words provide a sufficiently substantial body for the offline characterization contract. They describe no live release, availability, publication, customer, product, service, or current newsroom content and exist solely to exercise the private article validator and its metadata priorities.", author: "", source: "atlanticzeiser.com",
+    }], "Atlantic Zeiser uses title selection and canonical deduplication before its private validator, skips rejected/failed articles, and prioritizes validated date/snippet but listing image");
+    assert.deepEqual(atlanticInitialRequests.map(({ url }) => url), [atlanticUrl], "Atlantic Zeiser injected initial listing uses the dispatcher HTTP client exactly once");
+    assert.deepEqual(atlanticSharedRequests.map(({ url }) => url), [`${atlanticUrl}?page=1`, atlanticPrimaryUrl, atlanticRejectedUrl, ...Array(env.scrapeRetryAttempts + 1).fill(atlanticFailedUrl)], "Atlantic Zeiser archives and validation use the original shared client, stop on duplicate/untitled discovery, and retry failed articles");
+    assertNoRealIo("Atlantic Zeiser injected listing, private validation, dedupe, and failures");
+
+    const emptyInitialRequests = [];
+    const emptyArchiveRequests = [];
+    axios.get = async (url, options) => {
+      recordAtlanticCall(); emptyArchiveRequests.push({ url, options }); assertWebsiteRequest({ url, options }, url);
+      if (url === `${atlanticUrl}?page=1`) return { data: atlanticArchive, request: { res: { responseUrl: "https://fixtures.invalid/redirected/archive/section/" } } };
+      if (url === "https://fixtures.invalid/en/news/synthetic-response-relative") return { data: atlanticArticle.replace('2025-08-09T10:11:12Z', ''), request: { res: { responseUrl: url } } };
+      if (url === `${atlanticUrl}?page=2`) return { data: "<html></html>", request: { res: { responseUrl: url } } };
+      throw new Error(`Unexpected synthetic Atlantic empty-listing URL: ${url}`);
+    };
+    const emptyInitialItems = await extractWebsiteItems(atlanticFeed, { httpClient: { get: async (url, options) => { recordAtlanticCall(); emptyInitialRequests.push({ url, options }); assertWebsiteRequest({ url, options }, atlanticUrl); return { data: "<html></html>", request: { res: { responseUrl: atlanticUrl } } }; } } });
+    assert.deepEqual(emptyInitialItems, [{ title: "Synthetic response-relative listing title", link: "https://fixtures.invalid/en/news/synthetic-response-relative", isoDate: "2025-07-05T00:00:00.000Z", image: "https://fixtures.invalid/media/archive-listing.jpg", contentSnippet: "Synthetic response-relative archive excerpt deliberately exceeds the validated article body so the characterization contract retains this clearly labelled listing snippet rather than invented live content. It is an offline selector-shape sentence only, with no claim about an actual release, publication, customer, product, service, availability, or current newsroom material. 5 July 2025", author: "", source: "fixtures.invalid" }], "Atlantic Zeiser probes archives after an empty initial listing, resolves from response URL, and falls back to listing date/image/snippet");
+    assert.deepEqual(emptyInitialRequests.map(({ url }) => url), [atlanticUrl]);
+    assert.deepEqual(emptyArchiveRequests.map(({ url }) => url), [`${atlanticUrl}?page=1`, `${atlanticUrl}?page=2`, "https://fixtures.invalid/en/news/synthetic-response-relative"], "Atlantic Zeiser continues from empty initial through archives 1 and 2 before validation");
+    assertNoRealIo("Atlantic Zeiser empty initial listing and response URL resolution");
+
+    const threePageRequests = [];
+    axios.get = async (url, options) => {
+      recordAtlanticCall(); threePageRequests.push({ url, options }); assertWebsiteRequest({ url, options }, url);
+      if ([`${atlanticUrl}?page=1`, `${atlanticUrl}?page=2`].includes(url)) return { data: atlanticArchive.replace("synthetic-response-relative", `synthetic-page-${url.at(-1)}`), request: { res: { responseUrl: url } } };
+      if (url.includes("/en/news/synthetic-")) return { data: atlanticArticle, request: { res: { responseUrl: url } } };
+      throw new Error(`Unexpected synthetic Atlantic three-page URL: ${url}`);
+    };
+    const threePageItems = await extractWebsiteItems(atlanticFeed, { httpClient: { get: async (url, options) => { recordAtlanticCall(); assertWebsiteRequest({ url, options }, atlanticUrl); return { data: atlanticArchive.replace("synthetic-response-relative", "synthetic-page-0"), request: { res: { responseUrl: atlanticUrl } } }; } } });
+    assert.equal(threePageItems.length, 3, "Atlantic Zeiser collects and validates pages 0, 1, and 2 only");
+    assert.deepEqual(threePageItems.map(({ link }) => link), ["https://www.atlanticzeiser.com/en/news/synthetic-page-0", "https://www.atlanticzeiser.com/en/news/synthetic-page-1", "https://www.atlanticzeiser.com/en/news/synthetic-page-2"], "Atlantic Zeiser retains page discovery order in its output");
+    assert.deepEqual(threePageRequests.map(({ url }) => url), [`${atlanticUrl}?page=1`, `${atlanticUrl}?page=2`, "https://www.atlanticzeiser.com/en/news/synthetic-page-0", "https://www.atlanticzeiser.com/en/news/synthetic-page-1", "https://www.atlanticzeiser.com/en/news/synthetic-page-2"], "Atlantic Zeiser has the existing fixed three-page bound before validation");
+    assertNoRealIo("Atlantic Zeiser fixed archive page bound");
+
+    const capUrls = Array.from({ length: 26 }, (_, index) => `https://www.atlanticzeiser.com/en/news/synthetic-cap-${index}`);
+    const capListing = `<html><body><section class="view-content">${capUrls.map((url, index) => `<div class="views-row"><a class="news-block" href="${url}">Synthetic cap ${index}</a><div class="field--name-title">Synthetic cap ${index}</div></div>`).join("")}</section></body></html>`;
+    const capRequests = [];
+    axios.get = async (url, options) => { recordAtlanticCall(); capRequests.push({ url, options }); assertWebsiteRequest({ url, options }, url); return { data: Number(url.match(/cap-(\d+)/)?.[1]) % 2 ? atlanticRejected : atlanticArticle, request: { res: { responseUrl: url } } }; };
+    const capItems = await extractWebsiteItems(atlanticFeed, { httpClient: { get: async (url, options) => { recordAtlanticCall(); assertWebsiteRequest({ url, options }, atlanticUrl); return { data: capListing, request: { res: { responseUrl: atlanticUrl } } }; } } });
+    assert.equal(capItems.length, 12, "Atlantic Zeiser applies its pre-validation cap of 24 despite mixed accepted and rejected candidates");
+    assert.deepEqual(capItems.map(({ link }) => link), capUrls.slice(0, 24).filter((_, index) => index % 2 === 0), "Atlantic Zeiser preserves accepted-candidate order under its cap");
+    assert.deepEqual(capRequests.map(({ url }) => url), capUrls.slice(0, 24), "Atlantic Zeiser requests exactly the first 24 candidate URLs and no archives after reaching its discovery cap");
+    assertNoRealIo("Atlantic Zeiser pre-validation candidate cap");
+
+    const archiveFailureRequests = [];
+    axios.get = async (url, options) => { recordAtlanticCall(); archiveFailureRequests.push({ url, options }); assertWebsiteRequest({ url, options }, url); if (url === atlanticPrimaryUrl) return { data: atlanticArticle, request: { res: { responseUrl: url } } }; throw new Error("Synthetic Atlantic archive failure"); };
+    assert.equal((await extractWebsiteItems(atlanticFeed, { httpClient: { get: async (url, options) => { recordAtlanticCall(); assertWebsiteRequest({ url, options }, atlanticUrl); return { data: `<html><body><div class="views-row"><a class="news-block" href="${atlanticPrimaryUrl}">Synthetic retained initial</a><div class="field--name-title">Synthetic retained initial</div></div></body></html>`, request: { res: { responseUrl: atlanticUrl } } }; } } })).length, 1, "Atlantic Zeiser swallows exhausted archive failures and keeps initial discoveries");
+    assert.deepEqual(archiveFailureRequests.map(({ url }) => url), [...Array(env.scrapeRetryAttempts + 1).fill(`${atlanticUrl}?page=1`), atlanticPrimaryUrl], "Atlantic Zeiser archive retry exhaustion is swallowed after the final shared-client error");
+    assertNoRealIo("Atlantic Zeiser archive retry exhaustion");
+
+    const initialErrors = [];
+    await assert.rejects(extractWebsiteItems(atlanticFeed, { httpClient: { get: async (url, options) => { recordAtlanticCall(); assertWebsiteRequest({ url, options }, atlanticUrl); const error = new Error(`Synthetic Atlantic initial failure ${initialErrors.length + 1}`); initialErrors.push(error); throw error; } } }), (error) => error === initialErrors.at(-1), "Atlantic Zeiser initial final-error identity propagates unchanged");
+    assert.equal(initialErrors.length, env.scrapeRetryAttempts + 1, "Atlantic Zeiser retries injected initial listing through the final allowed attempt");
+    assertNoRealIo("Atlantic Zeiser initial retry exhaustion");
+
+    const defaultRequests = [];
+    axios.get = async (url, options) => { recordAtlanticCall(); defaultRequests.push({ url, options }); assertWebsiteRequest({ url, options }, url); if (url === atlanticUrl) return { data: atlanticArchive.replace("synthetic-response-relative", "synthetic-default"), request: { res: { responseUrl: atlanticUrl } } }; if (url === `${atlanticUrl}?page=1`) return { data: "<html></html>", request: { res: { responseUrl: url } } }; if (url === "https://www.atlanticzeiser.com/en/news/synthetic-default") return { data: atlanticArticle, request: { res: { responseUrl: url } } }; throw new Error(`Unexpected synthetic Atlantic default-client URL: ${url}`); };
+    assert.equal((await extractWebsiteItems(atlanticFeed, { validateWebsiteArticleCandidate: async () => { throw new Error("Atlantic default client must ignore generic validator injection"); } })).length, 1, "Atlantic Zeiser production default-client branch uses shared Axios for initial, archive, and private validation fetches");
+    assert.deepEqual(defaultRequests.map(({ url }) => url), [atlanticUrl, `${atlanticUrl}?page=1`, "https://www.atlanticzeiser.com/en/news/synthetic-default"]);
+    assertNoRealIo("Atlantic Zeiser production default-client branch");
+  } finally {
+    axios.get = originalAtlanticAxiosGet;
+  }
   const ofs = await extractWebsiteItems({ id: "ofs", name: "Synthetic OFS", rssUrl: "https://ofs.ch/en/insights", sourceType: "website", topic: "General" }, { httpClient: makeHttp(await fixture("ofs-embedded.json.html")), validateWebsiteArticleCandidate: validation });
   assert.equal(ofs.length, 1); assert.deepEqual(validationCalls.at(-1), { link: "https://ofs.ch/en/synthetic-insight", title: "Synthetic banknote security printing insight" }, "OFS embedded fields are parser output passed to validation"); assert.equal(ofs[0].title, "Validated: Synthetic banknote security printing insight"); assert.equal(ofs[0].image, "https://fixtures.invalid/validated.jpg"); assert.equal(ofs[0].contentSnippet, "Validated synthetic snippet.");
   assertNoRealIo("OFS embedded JSON extraction");
@@ -559,7 +653,9 @@ try {
   const expectedLandqartFixtureHttpCalls = 1 + 1;
   const expectedLinxensFixtureHttpCalls = 4 + 3 + 2 + 3 + (env.scrapeRetryAttempts + 2);
   const expectedKoenigFixtureHttpCalls = 53 + (2 * env.scrapeRetryAttempts);
-  assert.equal(fixtureHttpCalls, 12 + (2 * (env.scrapeRetryAttempts + 1)) + 5 + 3 + 10 + env.scrapeRetryAttempts + 11 + env.scrapeRetryAttempts + expectedLandqartFixtureHttpCalls + expectedLinxensFixtureHttpCalls + expectedKoenigFixtureHttpCalls, "each parser path must use its injected fixture HTTP boundary");
+  const expectedAtlanticFixtureHttpCalls = 47 + (3 * env.scrapeRetryAttempts);
+  assert.equal(atlanticFixtureHttpCalls, expectedAtlanticFixtureHttpCalls, "Atlantic Zeiser must use its fixed fixture HTTP call budget");
+  assert.equal(fixtureHttpCalls, 12 + (2 * (env.scrapeRetryAttempts + 1)) + 5 + 3 + 10 + env.scrapeRetryAttempts + 11 + env.scrapeRetryAttempts + expectedLandqartFixtureHttpCalls + expectedLinxensFixtureHttpCalls + expectedKoenigFixtureHttpCalls + expectedAtlanticFixtureHttpCalls, "each parser path must use its injected fixture HTTP boundary");
   process.stdout.write("source parser contracts: PASS\\n");
 } finally {
   axios.defaults.adapter = original.axiosAdapter; http.request = original.httpRequest; https.request = original.httpsRequest; net.connect = original.netConnect; globalThis.fetch = original.fetch;
