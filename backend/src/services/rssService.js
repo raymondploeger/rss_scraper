@@ -36,6 +36,7 @@ import {
   ATLANTIC_ZEISER_NEWS_URL,
 } from "./sourceExtractors/atlanticZeiserNewsExtractor.js";
 import { extractGovUkNewsItems } from "./sourceExtractors/govUkNewsExtractor.js";
+import { extractCbpNewsItems } from "./sourceExtractors/cbpNewsExtractor.js";
 import { fetchWebsiteHtml } from "./sourceExtractors/websiteHtmlFetcher.js";
 import { extractAtomLinkHref, extractItemSourceMetadata } from "./sourceExtractors/feedItemMetadata.js";
 export { fetchAndParseRss } from "./sourceExtractors/rssFeedExtractor.js";
@@ -3221,63 +3222,6 @@ async function extractIdSecureDocumentNewsItems(feed, $, pageUrl) {
   return validatedItems;
 }
 
-async function extractCbpNewsItems(feed, $, pageUrl) {
-  const discoveredCandidates = [];
-  const seenLinks = new Set();
-
-  $("a[href*='/newsroom/']")
-    .toArray()
-    .forEach((anchor) => {
-      const node = $(anchor);
-      const href = node.attr("href") || "";
-      const link = resolveRelativeWebsiteLink(href, pageUrl);
-      if (!matchesWebsiteSourceCandidatePolicy(feed, link)) {
-        return;
-      }
-
-      const canonicalLink = canonicalizeUrl(link);
-      if (!canonicalLink || seenLinks.has(canonicalLink)) {
-        return;
-      }
-
-      const title =
-        sanitizeFeedText(node.text(), "") ||
-        sanitizeFeedText(node.attr("title"), "") ||
-        findNearbyWebsiteHeadingText($, node);
-      if (!title || title.toLowerCase() === "media releases") {
-        return;
-      }
-
-      seenLinks.add(canonicalLink);
-      discoveredCandidates.push({
-        title,
-        link,
-        excerpt: sanitizeFeedText(node.closest("article, li, div").text(), "").replace(title, "").trim(),
-        date: findNearbyWebsiteDate($, node),
-      });
-    });
-
-  const validatedItems = [];
-  for (const candidate of discoveredCandidates) {
-    const validated = await validateWebsiteArticleCandidate(candidate.link, candidate.title).catch(() => null);
-    if (!validated?.accepted) {
-      continue;
-    }
-
-    validatedItems.push({
-      title: validated.title || candidate.title,
-      link: candidate.link,
-      isoDate: validated.isoDate || (candidate.date ? candidate.date.toISOString() : ""),
-      image: validated.image || "",
-      contentSnippet: validated.contentSnippet || candidate.excerpt || "",
-      author: "",
-      source: getSourceName(candidate.link),
-    });
-  }
-
-  return validatedItems;
-}
-
 function getClosestListingText($, node) {
   let current = $(node);
   let fallbackText = "";
@@ -4047,7 +3991,14 @@ export async function extractWebsiteItems(feed, dependencies = {}) {
 
   if (isCbpNewsFeed(feed)) {
     console.log(`Using dedicated website extractor: cbp for source ${feed.id}`);
-    const items = await extractCbpNewsItems(feed, $, fetchedUrl);
+    const items = await extractCbpNewsItems(feed, $, fetchedUrl, {
+      resolveRelativeWebsiteLink,
+      matchesWebsiteSourceCandidatePolicy,
+      findNearbyWebsiteHeadingText,
+      findNearbyWebsiteDate,
+      validateWebsiteArticleCandidate,
+      getSourceName,
+    });
     console.log(`Extracted ${items.length} candidate website items for source ${feed.id}`);
     return items;
   }

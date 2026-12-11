@@ -799,12 +799,111 @@ try {
   } finally {
     axios.get = originalGovUkAxiosGet;
   }
+  // CBP characterization: fixed offline HTTP budgets and sequences are declared before any CBP invocation.
+  const cbpUrl = "https://www.cbp.gov/newsroom/media-releases/all";
+  const cbpResponseUrl = "https://www.cbp.gov/newsroom/media-releases/all?synthetic-response-path=1";
+  const cbpRelocatedResponseUrl = "https://fixtures.invalid/relocated/deep/listing/";
+  const cbpRelocatedArticleUrl = "https://fixtures.invalid/relocated/deep/newsroom/national-media-release/synthetic-response-base";
+  const cbpFeed = { id: "cbp-news", name: "CBP Newsroom", rssUrl: cbpUrl, sourceType: "website", topic: "General" };
+  const cbpTextUrl = "https://www.cbp.gov/newsroom/national-media-release/synthetic-text";
+  const cbpAttributeUrl = "https://www.cbp.gov/newsroom/local-media-release/synthetic-attribute";
+  const cbpHeadingUrl = "https://www.cbp.gov/newsroom/media-release/synthetic-heading";
+  const cbpRetainedUrl = "https://www.cbp.gov/newsroom/national-media-release/synthetic-retained";
+  const cbpFallbackUrl = "https://www.cbp.gov/newsroom/local-media-release/synthetic-fallback";
+  const cbpAnnouncementUrl = "https://www.cbp.gov/newsroom/announcements/synthetic-announcement";
+  const cbpRejectedUrl = "https://www.cbp.gov/newsroom/national-media-release/synthetic-rejected";
+  const cbpFailureUrl = "https://www.cbp.gov/newsroom/national-media-release/synthetic-validation-failure";
+  const cbpAcceptedUrls = [cbpTextUrl, cbpAttributeUrl, cbpHeadingUrl, cbpRetainedUrl, cbpFallbackUrl, cbpAnnouncementUrl];
+  const expectedCbpFixtureHttpCalls = 41 + (2 * env.scrapeRetryAttempts);
+  let cbpFixtureHttpCalls = 0;
+  const recordCbpCall = () => { fixtureHttpCalls += 1; cbpFixtureHttpCalls += 1; };
+  const cbpArticle = await fixture("cbp-news-article.html");
+  const cbpFallbackArticle = await fixture("cbp-news-article-fallback.html");
+  const cbpListingFixture = await fixture("cbp-news-listing.html");
+  const cbpFirstListingExcerpt = cbpListingFixture.match(/<p>([^<]+)<\/p>/)?.[1]?.trim() || "";
+  const originalCbpAxiosGet = axios.get;
+  try {
+    let cbpGenericValidatorPoisonCalls = 0;
+    const cbpListingRequests = [];
+    const cbpArticleRequests = [];
+    axios.get = async (url, options) => {
+      recordCbpCall(); cbpArticleRequests.push({ url, options }); assertWebsiteRequest({ url, options }, url);
+      if (url === cbpFailureUrl) throw new Error("Synthetic CBP per-article validation failure");
+      if (url === cbpRejectedUrl) return { data: "<html><head><title>Contact us</title></head><body></body></html>", request: { res: { responseUrl: url } } };
+      if (url === cbpFallbackUrl) return { data: cbpFallbackArticle, request: { res: { responseUrl: url } } };
+      if (cbpAcceptedUrls.includes(url) || url.includes("/synthetic-cap-")) return { data: cbpArticle, request: { res: { responseUrl: url } } };
+      throw new Error(`Unexpected synthetic CBP article URL: ${url}`);
+    };
+    const cbpItems = await extractWebsiteItems(cbpFeed, {
+      httpClient: { get: async (url, options) => {
+        recordCbpCall(); cbpListingRequests.push({ url, options }); assertWebsiteRequest({ url, options }, cbpUrl);
+        return { data: cbpListingFixture, request: { res: { responseUrl: cbpResponseUrl } } };
+      } },
+      validateWebsiteArticleCandidate: async () => { cbpGenericValidatorPoisonCalls += 1; throw new Error("CBP must ignore generic validator injection"); },
+    });
+    const cbpExpected = [
+      { title: "Synthetic text title", link: cbpTextUrl, isoDate: "2025-09-10T11:12:13.000Z", image: "https://www.cbp.gov/media/synthetic-cbp.jpg", contentSnippet: "Synthetic CBP article body used solely for an offline contract. It is intentionally short but article-shaped, has a publication date, and makes no claim about a real CBP release, policy, service, availability, or current newsroom material.", author: "", source: "cbp.gov" },
+      { title: "Synthetic title attribute", link: cbpAttributeUrl, isoDate: "2025-09-10T11:12:13.000Z", image: "https://www.cbp.gov/media/synthetic-cbp.jpg", contentSnippet: "Synthetic CBP article body used solely for an offline contract. It is intentionally short but article-shaped, has a publication date, and makes no claim about a real CBP release, policy, service, availability, or current newsroom material.", author: "", source: "cbp.gov" },
+      { title: "Synthetic nearby heading", link: cbpHeadingUrl, isoDate: "2025-09-10T11:12:13.000Z", image: "https://www.cbp.gov/media/synthetic-cbp.jpg", contentSnippet: "Synthetic CBP article body used solely for an offline contract. It is intentionally short but article-shaped, has a publication date, and makes no claim about a real CBP release, policy, service, availability, or current newsroom material.", author: "", source: "cbp.gov" },
+      { title: "Synthetic retained after skipped media heading", link: cbpRetainedUrl, isoDate: "2025-09-10T11:12:13.000Z", image: "https://www.cbp.gov/media/synthetic-cbp.jpg", contentSnippet: "Synthetic CBP article body used solely for an offline contract. It is intentionally short but article-shaped, has a publication date, and makes no claim about a real CBP release, policy, service, availability, or current newsroom material.", author: "", source: "cbp.gov" },
+      { title: "Synthetic fallback title", link: cbpFallbackUrl, isoDate: "2025-05-06T07:08:09.000Z", image: "", contentSnippet: "Synthetic CBP fallback article body used solely for an offline contract. It remains article-shaped through its newsroom context and substantial text while deliberately retaining the discovery title and listing date without asserting anything about public content.", author: "", source: "cbp.gov" },
+      { title: "Synthetic announcement rejection", link: cbpAnnouncementUrl, isoDate: "2025-09-10T11:12:13.000Z", image: "https://www.cbp.gov/media/synthetic-cbp.jpg", contentSnippet: "Synthetic CBP article body used solely for an offline contract. It is intentionally short but article-shaped, has a publication date, and makes no claim about a real CBP release, policy, service, availability, or current newsroom material.", author: "", source: "cbp.gov" },
+    ];
+    assert.deepEqual(cbpItems, cbpExpected, "CBP uses the real dispatcher, root helpers, candidate policy, and private validator");
+    assert.ok(cbpFirstListingExcerpt.length > cbpItems[0].contentSnippet.length, "CBP fixture listing excerpt is demonstrably longer than the validated article body");
+    assert.equal(cbpItems[0].contentSnippet, cbpExpected[0].contentSnippet, "CBP still selects the shorter nonempty validated snippet");
+    assert.equal(cbpListingRequests.length, 1, "CBP injected listing makes one request");
+    assert.equal(cbpGenericValidatorPoisonCalls, 0, "CBP never invokes the generic injected validator");
+    assert.deepEqual(cbpArticleRequests.map(({ url }) => url), [...cbpAcceptedUrls.slice(0, 4), cbpFallbackUrl, cbpAnnouncementUrl, cbpRejectedUrl, ...Array(env.scrapeRetryAttempts + 1).fill(cbpFailureUrl)], "CBP canonical-deduplicates before private validation, skips media-heading before reservation, and swallows rejected/exhausted siblings");
+    assertNoRealIo("CBP injected listing and private validation");
+
+    const cbpEmptyRequests = [];
+    assert.deepEqual(await extractWebsiteItems(cbpFeed, { httpClient: { get: async (url, options) => { recordCbpCall(); cbpEmptyRequests.push({ url, options }); assertWebsiteRequest({ url, options }, cbpUrl); return { data: "<html><body></body></html>", request: { res: { responseUrl: cbpResponseUrl } } }; } } }), [], "CBP empty listing returns no items");
+    assert.deepEqual(cbpEmptyRequests.map(({ url }) => url), [cbpUrl]); assertNoRealIo("CBP empty listing");
+
+    const cbpCapUrls = Array.from({ length: 25 }, (_, index) => `https://www.cbp.gov/newsroom/national-media-release/synthetic-cap-${index}`);
+    const cbpCapRequests = [];
+    const cbpCapListing = `<html><body>${cbpCapUrls.map((url, index) => `<article><a href="${url}">Synthetic CBP cap ${index}</a></article>`).join("")}</body></html>`;
+    const capItems = await extractWebsiteItems(cbpFeed, { httpClient: { get: async (url, options) => { recordCbpCall(); assertWebsiteRequest({ url, options }, cbpUrl); return { data: cbpCapListing, request: { res: { responseUrl: cbpResponseUrl } } }; } } });
+    assert.equal(capItems.length, 25, "CBP has no artificial pre-validation candidate cap");
+    assert.deepEqual(cbpArticleRequests.slice(-25).map(({ url }) => url), cbpCapUrls, "CBP validates every bounded synthetic candidate in discovery order");
+    assertNoRealIo("CBP uncapped candidate characterization");
+
+    const initialErrors = [];
+    await assert.rejects(extractWebsiteItems(cbpFeed, { httpClient: { get: async (url, options) => { recordCbpCall(); assertWebsiteRequest({ url, options }, cbpUrl); const error = new Error(`Synthetic CBP initial failure ${initialErrors.length + 1}`); initialErrors.push(error); throw error; } } }), (error) => error === initialErrors.at(-1), "CBP initial listing preserves the shared final error identity");
+    assert.equal(initialErrors.length, env.scrapeRetryAttempts + 1, "CBP initial listing uses the shared retry budget"); assertNoRealIo("CBP initial retry exhaustion");
+
+    const cbpDefaultRequests = [];
+    axios.get = async (url, options) => { recordCbpCall(); cbpDefaultRequests.push({ url, options }); assertWebsiteRequest({ url, options }, url); if (url === cbpUrl) return { data: `<html><body><article><a href="${cbpTextUrl}">Synthetic default CBP title</a></article></body></html>`, request: { res: { responseUrl: cbpResponseUrl } } }; if (url === cbpTextUrl) return { data: cbpArticle, request: { res: { responseUrl: url } } }; throw new Error(`Unexpected synthetic CBP default URL: ${url}`); };
+    assert.deepEqual(await extractWebsiteItems(cbpFeed, { validateWebsiteArticleCandidate: async () => { cbpGenericValidatorPoisonCalls += 1; throw new Error("CBP default client must ignore generic validator injection"); } }), [{ ...cbpExpected[0], title: "Synthetic default CBP title" }], "CBP production default-client listing and validation use shared Axios and private validation");
+    assert.equal(cbpGenericValidatorPoisonCalls, 0, "CBP default client never invokes the generic injected validator");
+    assert.deepEqual(cbpDefaultRequests.map(({ url }) => url), [cbpUrl, cbpTextUrl], "CBP default client has the fixed listing/article sequence without pagination"); assertNoRealIo("CBP default-client dispatcher");
+
+    const cbpResponseRelativeRequests = [];
+    axios.get = async (url, options) => {
+      recordCbpCall(); cbpResponseRelativeRequests.push({ url, options }); assertWebsiteRequest({ url, options }, url);
+      if (url === cbpRelocatedArticleUrl) return { data: cbpArticle, request: { res: { responseUrl: url } } };
+      throw new Error(`Unexpected synthetic CBP response-relative article URL: ${url}`);
+    };
+    assert.deepEqual(await extractWebsiteItems(cbpFeed, {
+      httpClient: { get: async (url, options) => {
+        recordCbpCall(); cbpResponseRelativeRequests.push({ url, options }); assertWebsiteRequest({ url, options }, cbpUrl);
+        return { data: '<html><body><article><a href="../newsroom/national-media-release/synthetic-response-base">Synthetic response-relative CBP title</a></article></body></html>', request: { res: { responseUrl: cbpRelocatedResponseUrl } } };
+      } },
+      validateWebsiteArticleCandidate: async () => { cbpGenericValidatorPoisonCalls += 1; throw new Error("CBP response-relative case must ignore generic validator injection"); },
+    }), [{ title: "Synthetic response-relative CBP title", link: cbpRelocatedArticleUrl, isoDate: "2025-09-10T11:12:13.000Z", image: "https://fixtures.invalid/media/synthetic-cbp.jpg", contentSnippet: cbpExpected[0].contentSnippet, author: "", source: "fixtures.invalid" }], "CBP resolves response-path-relative candidates and article images from the actual response URL");
+    assert.equal(cbpGenericValidatorPoisonCalls, 0, "CBP response-relative case never invokes the generic validator");
+    assert.deepEqual(cbpResponseRelativeRequests.map(({ url }) => url), [cbpUrl, cbpRelocatedArticleUrl], "CBP response-relative case has exactly one listing and one private-validator article fetch"); assertNoRealIo("CBP response-relative dispatcher");
+  } finally {
+    axios.get = originalCbpAxiosGet;
+  }
   const expectedLandqartFixtureHttpCalls = 1 + 1;
   const expectedLinxensFixtureHttpCalls = 4 + 3 + 2 + 3 + (env.scrapeRetryAttempts + 2);
   const expectedKoenigFixtureHttpCalls = 53 + (2 * env.scrapeRetryAttempts);
   const expectedAtlanticFixtureHttpCalls = 47 + (3 * env.scrapeRetryAttempts);
   assert.equal(atlanticFixtureHttpCalls, expectedAtlanticFixtureHttpCalls, "Atlantic Zeiser must use its fixed fixture HTTP call budget");
-  assert.equal(fixtureHttpCalls, 12 + (2 * (env.scrapeRetryAttempts + 1)) + 5 + 3 + 10 + env.scrapeRetryAttempts + 11 + env.scrapeRetryAttempts + expectedLandqartFixtureHttpCalls + expectedLinxensFixtureHttpCalls + expectedKoenigFixtureHttpCalls + expectedAtlanticFixtureHttpCalls + expectedGovUkFixtureHttpCalls, "each parser path must use its injected fixture HTTP boundary");
+  assert.equal(cbpFixtureHttpCalls, expectedCbpFixtureHttpCalls, "CBP must use its fixed fixture HTTP call budget");
+  assert.equal(fixtureHttpCalls, 12 + (2 * (env.scrapeRetryAttempts + 1)) + 5 + 3 + 10 + env.scrapeRetryAttempts + 11 + env.scrapeRetryAttempts + expectedLandqartFixtureHttpCalls + expectedLinxensFixtureHttpCalls + expectedKoenigFixtureHttpCalls + expectedAtlanticFixtureHttpCalls + expectedGovUkFixtureHttpCalls + expectedCbpFixtureHttpCalls, "each parser path must use its injected fixture HTTP boundary");
   process.stdout.write("source parser contracts: PASS\\n");
 } finally {
   axios.defaults.adapter = original.axiosAdapter; http.request = original.httpRequest; https.request = original.httpsRequest; net.connect = original.netConnect; globalThis.fetch = original.fetch;
