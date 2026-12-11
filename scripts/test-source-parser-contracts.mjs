@@ -3,9 +3,11 @@ import http from "node:http";
 import https from "node:https";
 import net from "node:net";
 import axios from "../backend/node_modules/axios/index.js";
+import * as cheerio from "../backend/node_modules/cheerio/dist/esm/index.js";
 import { readFile } from "node:fs/promises";
 import { env } from "../backend/src/config/env.js";
 import { extractWebsiteItems, fetchAndParseRss } from "../backend/src/services/rssService.js";
+import { sanitizeFeedText } from "../backend/src/utils/text.js";
 
 const fixture = (name) => readFile(new URL(`./fixtures/source-extractors/${name}`, import.meta.url), "utf8");
 const realIo = { axiosAdapter: 0, httpRequest: 0, httpsRequest: 0, netConnect: 0, fetch: 0 };
@@ -897,13 +899,116 @@ try {
   } finally {
     axios.get = originalCbpAxiosGet;
   }
+  // SICPA characterization: use the real dispatcher and private validator; only listing/Axios boundaries are synthetic.
+  const sicpaUrl = "https://request.invalid/en/newsroom/listing";
+  const sicpaResponseUrl = "https://response.invalid/relocated/newsroom/landing/index.html";
+  const sicpaHeadingUrl = "https://response.invalid/relocated/newsroom/news/sicpa-heading";
+  const sicpaFullUrl = "https://original.invalid/news/sicpa-full?utm_source=synthetic";
+  const sicpaAnchorUrl = "https://original.invalid/news/sicpa-anchor";
+  const sicpaTitlelessUrl = "https://original.invalid/news/sicpa-titleless";
+  const sicpaFallbackUrl = "https://original.invalid/news/sicpa-fallback";
+  const sicpaRejectedUrl = "https://original.invalid/news/sicpa-rejected";
+  const sicpaFailureUrl = "https://original.invalid/news/sicpa-failure";
+  const sicpaLaterGoodUrl = "https://original.invalid/news/sicpa-later-good";
+  const sicpaFeed = { id: "sicpa-contract", name: "SICPA Newsroom", rssUrl: sicpaUrl, sourceType: "website", topic: "General" };
+  const sicpaArticle = await fixture("sicpa-news-article.html");
+  const sicpaFallbackArticle = await fixture("sicpa-news-article-fallback.html");
+  const sicpaListing = await fixture("sicpa-news-listing.html");
+  const sicpaExpectedValidationOrder = [sicpaFullUrl, sicpaHeadingUrl, sicpaAnchorUrl, sicpaFallbackUrl, sicpaRejectedUrl, ...Array(env.scrapeRetryAttempts + 1).fill(sicpaFailureUrl), sicpaLaterGoodUrl];
+  const expectedSicpaFixtureHttpCalls = 39 + (2 * env.scrapeRetryAttempts);
+  let sicpaFixtureHttpCalls = 0;
+  const recordSicpaCall = () => { fixtureHttpCalls += 1; sicpaFixtureHttpCalls += 1; };
+  const originalSicpaAxiosGet = axios.get;
+  const originalSicpaConsoleLog = console.log;
+  const originalSicpaConsoleWarn = console.warn;
+  const sicpaLogs = [];
+  const sicpaWarnings = [];
+  try {
+    console.log = (...args) => { sicpaLogs.push(args.map(String).join(" ")); };
+    console.warn = (...args) => { sicpaWarnings.push(args.map(String).join(" ")); };
+    let sicpaGenericValidatorPoisonCalls = 0;
+    const sicpaListingRequests = [];
+    const sicpaArticleRequests = [];
+    axios.get = async (url, options) => {
+      recordSicpaCall(); sicpaArticleRequests.push({ url, options }); assertWebsiteRequest({ url, options }, url);
+      if (url === sicpaFailureUrl) throw new Error("Synthetic SICPA per-article validation failure");
+      if (url === sicpaRejectedUrl) return { data: "<html><head><title>Contact us</title></head><body>synthetic reject</body></html>", request: { res: { responseUrl: url } } };
+      if (url === sicpaFallbackUrl) return { data: sicpaFallbackArticle, request: { res: { responseUrl: url } } };
+      if ([sicpaFullUrl, sicpaHeadingUrl, sicpaAnchorUrl, sicpaLaterGoodUrl].includes(url) || url.includes("/news/sicpa-cap-")) return { data: sicpaArticle, request: { res: { responseUrl: url } } };
+      throw new Error(`Unexpected synthetic SICPA article URL: ${url}`);
+    };
+    const sicpaItems = await extractWebsiteItems(sicpaFeed, {
+      httpClient: { get: async (url, options) => { recordSicpaCall(); sicpaListingRequests.push({ url, options }); assertWebsiteRequest({ url, options }, sicpaUrl); return { data: sicpaListing, request: { res: { responseUrl: sicpaResponseUrl } } }; } },
+      validateWebsiteArticleCandidate: async () => { sicpaGenericValidatorPoisonCalls += 1; throw new Error("SICPA must ignore generic validator injection"); },
+    });
+    const sicpaSnippet = "Synthetic validated SICPA article body. It is intentionally shorter than the listing excerpt while remaining long enough to exercise the real private article validator without making any claim about SICPA content, products, availability, or publications. The remaining words are synthetic filler for that validator boundary only.";
+    assert.deepEqual(sicpaItems, [
+      { title: "Synthetic SICPA list title wins", link: sicpaFullUrl, isoDate: "2025-01-02T03:04:05.000Z", contentSnippet: sicpaSnippet, author: "", source: "original.invalid" },
+      { title: "Synthetic SICPA heading title wins", link: sicpaHeadingUrl, isoDate: "2025-01-03T00:00:00.000Z", contentSnippet: sicpaSnippet, author: "", source: "response.invalid" },
+      { title: "Synthetic SICPA anchor title wins", link: sicpaAnchorUrl, isoDate: "2025-01-04T00:00:00.000Z", contentSnippet: sicpaSnippet, author: "", source: "original.invalid" },
+      { title: "Synthetic article title enriches titleless discovery", link: sicpaFallbackUrl, isoDate: "2025-01-06T00:00:00.000Z", contentSnippet: "Synthetic fallback article body with no publication date. It is deliberately substantial enough for the private validator and exists only to establish that the existing SICPA mapping falls back to the listing date when validation has no date. It makes no claim about public source material.", author: "", source: "original.invalid" },
+      { title: "Synthetic later GOOD candidate", link: sicpaLaterGoodUrl, isoDate: "", contentSnippet: sicpaSnippet, author: "", source: "original.invalid" },
+    ], "SICPA uses full-link/list-title/heading/anchor discovery order, response-base links, real private validation, and no image output");
+    assert.equal(sicpaItems.every((item) => !("image" in item)), true, "SICPA intentionally omits image even when validated articles provide one");
+    const sicpaListingDescription = sanitizeFeedText(cheerio.load(sicpaListing)(".list-description").first().text(), "");
+    assert.ok(sicpaListingDescription.length > sicpaItems[0].contentSnippet.length, "SICPA first listing description is demonstrably longer than the actual validated snippet");
+    assert.equal(sicpaGenericValidatorPoisonCalls, 0, "SICPA ignores generic validator injection");
+    assert.deepEqual(sicpaListingRequests.map(({ url }) => url), [sicpaUrl], "SICPA injected listing makes one request with no pagination");
+    assert.deepEqual(sicpaArticleRequests.map(({ url }) => url), sicpaExpectedValidationOrder, "SICPA filters after canonical first-wins reservation and continues past rejected and retry-exhausted validation");
+    assert.equal(sicpaLogs.filter((line) => line.startsWith("[SICPA_NEWSROOM]")).join("\n"), "[SICPA_NEWSROOM] articles_discovered count=13\n[SICPA_NEWSROOM] articles_validated count=5\n[SICPA_NEWSROOM] articles_skipped count=8", "SICPA preserves exact discovery/validation/skip counters");
+    assert.ok(sicpaLogs.some((line) => line.includes(`Rejected website candidate ${sicpaTitlelessUrl}: blocked-title`)), "SICPA discovers titleless links but the private validator rejects them before article enrichment");
+    assert.ok(sicpaLogs.some((line) => line.includes(`Rejected website candidate ${sicpaRejectedUrl}: blocked-page-title`)), "SICPA logs private-validator rejection reason");
+    assert.equal(sicpaWarnings.filter((line) => line.includes(sicpaFailureUrl)).length, 1, "SICPA warns once after per-article retry exhaustion and swallows it");
+    assertNoRealIo("SICPA injected listing and private validation");
+
+    const sicpaEmptyRequests = [];
+    const emptyLogsStart = sicpaLogs.length;
+    assert.deepEqual(await extractWebsiteItems(sicpaFeed, { httpClient: { get: async (url, options) => { recordSicpaCall(); sicpaEmptyRequests.push({ url, options }); assertWebsiteRequest({ url, options }, sicpaUrl); return { data: "<html><body></body></html>", request: { res: { responseUrl: sicpaResponseUrl } } }; } } }), [], "SICPA empty listing returns no items");
+    assert.deepEqual(sicpaEmptyRequests.map(({ url }) => url), [sicpaUrl]);
+    assert.equal(sicpaLogs.slice(emptyLogsStart).filter((line) => line.startsWith("[SICPA_NEWSROOM]")).join("\n"), "[SICPA_NEWSROOM] articles_discovered count=0\n[SICPA_NEWSROOM] articles_validated count=0\n[SICPA_NEWSROOM] articles_skipped count=0", "SICPA empty listing retains zero counters");
+    assertNoRealIo("SICPA empty listing");
+
+    const sicpaCapUrls = Array.from({ length: 25 }, (_, index) => `https://original.invalid/news/sicpa-cap-${index}`);
+    const sicpaCapListingRequests = [];
+    const sicpaCapListing = `<html><body>${sicpaCapUrls.map((url, index) => `<div class="views-row"><a href="${url}">Synthetic SICPA cap ${index}</a></div>`).join("")}</body></html>`;
+    const capItems = await extractWebsiteItems(sicpaFeed, { httpClient: { get: async (url, options) => { recordSicpaCall(); sicpaCapListingRequests.push(url); assertWebsiteRequest({ url, options }, sicpaUrl); return { data: sicpaCapListing, request: { res: { responseUrl: sicpaResponseUrl } } }; } } });
+    assert.equal(capItems.length, 25, "SICPA has no artificial candidate cap");
+    assert.deepEqual(sicpaCapListingRequests, [sicpaUrl], "SICPA cap case has no pagination request");
+    assert.deepEqual(sicpaArticleRequests.slice(-25).map(({ url }) => url), sicpaCapUrls, "SICPA validates every bounded accepted candidate in discovery order");
+    assertNoRealIo("SICPA uncapped candidate characterization");
+
+    const sicpaInitialErrors = [];
+    const sicpaInitialRequests = [];
+    await assert.rejects(extractWebsiteItems(sicpaFeed, { httpClient: { get: async (url, options) => { recordSicpaCall(); sicpaInitialRequests.push(url); assertWebsiteRequest({ url, options }, sicpaUrl); const error = new Error(`Synthetic SICPA initial failure ${sicpaInitialErrors.length + 1}`); sicpaInitialErrors.push(error); throw error; } } }), (error) => error === sicpaInitialErrors.at(-1), "SICPA initial retry exhaustion preserves final error identity");
+    assert.equal(sicpaInitialErrors.length, env.scrapeRetryAttempts + 1, "SICPA initial listing uses the shared retry budget");
+    assert.deepEqual(sicpaInitialRequests, Array(env.scrapeRetryAttempts + 1).fill(sicpaUrl), "SICPA initial retries have the fixed listing-only request sequence");
+    assertNoRealIo("SICPA initial retry exhaustion");
+
+    const sicpaDefaultRequests = [];
+    axios.get = async (url, options) => { recordSicpaCall(); sicpaDefaultRequests.push({ url, options }); assertWebsiteRequest({ url, options }, url); if (url === sicpaUrl) return { data: `<html><body><div class="views-row"><a href="${sicpaLaterGoodUrl}">Synthetic default SICPA title</a></div></body></html>`, request: { res: { responseUrl: sicpaResponseUrl } } }; if (url === sicpaLaterGoodUrl) return { data: sicpaArticle, request: { res: { responseUrl: url } } }; throw new Error(`Unexpected synthetic SICPA default URL: ${url}`); };
+    assert.deepEqual(await extractWebsiteItems(sicpaFeed, { validateWebsiteArticleCandidate: async () => { sicpaGenericValidatorPoisonCalls += 1; throw new Error("SICPA default client must ignore generic validator injection"); } }), [{ title: "Synthetic default SICPA title", link: sicpaLaterGoodUrl, isoDate: "", contentSnippet: sicpaSnippet, author: "", source: "original.invalid" }], "SICPA production default-client listing and private validation use shared Axios");
+    assert.equal(sicpaGenericValidatorPoisonCalls, 0, "SICPA default client never invokes generic validator injection");
+    assert.deepEqual(sicpaDefaultRequests.map(({ url }) => url), [sicpaUrl, sicpaLaterGoodUrl], "SICPA default-client sequence has one listing and one article request");
+    assertNoRealIo("SICPA default-client dispatcher");
+
+    let sicpaMalformedArticleCalls = 0;
+    axios.get = async () => { sicpaMalformedArticleCalls += 1; throw new Error("SICPA malformed discovery must not start article validation"); };
+    await assert.rejects(extractWebsiteItems(sicpaFeed, { httpClient: { get: async (url, options) => { recordSicpaCall(); assertWebsiteRequest({ url, options }, sicpaUrl); return { data: `<html><body><div class="views-row"><a href="${sicpaLaterGoodUrl}">Prior valid discovery</a></div><div class="views-row"><a href="http://[">Malformed later link</a></div></body></html>`, request: { res: { responseUrl: sicpaResponseUrl } } }; } } }), /Invalid URL/, "SICPA malformed later href rejects from new URL");
+    assert.equal(sicpaMalformedArticleCalls, 0, "SICPA malformed discovery rejects before any article fetch");
+    assertNoRealIo("SICPA malformed discovery rejection");
+  } finally {
+    axios.get = originalSicpaAxiosGet;
+    console.log = originalSicpaConsoleLog;
+    console.warn = originalSicpaConsoleWarn;
+  }
   const expectedLandqartFixtureHttpCalls = 1 + 1;
   const expectedLinxensFixtureHttpCalls = 4 + 3 + 2 + 3 + (env.scrapeRetryAttempts + 2);
   const expectedKoenigFixtureHttpCalls = 53 + (2 * env.scrapeRetryAttempts);
   const expectedAtlanticFixtureHttpCalls = 47 + (3 * env.scrapeRetryAttempts);
+  assert.equal(sicpaFixtureHttpCalls, expectedSicpaFixtureHttpCalls, "SICPA must use its fixed fixture HTTP call budget");
   assert.equal(atlanticFixtureHttpCalls, expectedAtlanticFixtureHttpCalls, "Atlantic Zeiser must use its fixed fixture HTTP call budget");
   assert.equal(cbpFixtureHttpCalls, expectedCbpFixtureHttpCalls, "CBP must use its fixed fixture HTTP call budget");
-  assert.equal(fixtureHttpCalls, 12 + (2 * (env.scrapeRetryAttempts + 1)) + 5 + 3 + 10 + env.scrapeRetryAttempts + 11 + env.scrapeRetryAttempts + expectedLandqartFixtureHttpCalls + expectedLinxensFixtureHttpCalls + expectedKoenigFixtureHttpCalls + expectedAtlanticFixtureHttpCalls + expectedGovUkFixtureHttpCalls + expectedCbpFixtureHttpCalls, "each parser path must use its injected fixture HTTP boundary");
+  assert.equal(fixtureHttpCalls, 12 + (2 * (env.scrapeRetryAttempts + 1)) + 5 + 3 + 10 + env.scrapeRetryAttempts + 11 + env.scrapeRetryAttempts + expectedLandqartFixtureHttpCalls + expectedLinxensFixtureHttpCalls + expectedKoenigFixtureHttpCalls + expectedAtlanticFixtureHttpCalls + expectedGovUkFixtureHttpCalls + expectedCbpFixtureHttpCalls + expectedSicpaFixtureHttpCalls, "each parser path must use its injected fixture HTTP boundary");
   process.stdout.write("source parser contracts: PASS\\n");
 } finally {
   axios.defaults.adapter = original.axiosAdapter; http.request = original.httpRequest; https.request = original.httpsRequest; net.connect = original.netConnect; globalThis.fetch = original.fetch;

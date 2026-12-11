@@ -37,6 +37,7 @@ import {
 } from "./sourceExtractors/atlanticZeiserNewsExtractor.js";
 import { extractGovUkNewsItems } from "./sourceExtractors/govUkNewsExtractor.js";
 import { extractCbpNewsItems } from "./sourceExtractors/cbpNewsExtractor.js";
+import { extractSicpaNewsroomItems } from "./sourceExtractors/sicpaNewsroomExtractor.js";
 import { fetchWebsiteHtml } from "./sourceExtractors/websiteHtmlFetcher.js";
 import { extractAtomLinkHref, extractItemSourceMetadata } from "./sourceExtractors/feedItemMetadata.js";
 export { fetchAndParseRss } from "./sourceExtractors/rssFeedExtractor.js";
@@ -2037,37 +2038,6 @@ function parseWebsiteDateFromText(value) {
   return null;
 }
 
-function buildSicpaNewsroomCandidate($, block, pageUrl) {
-  const node = $(block);
-  const href =
-    node.find("a.full-link").first().attr("href") ||
-    node.find("a[href]").first().attr("href") ||
-    "";
-  const link = href ? new URL(href, pageUrl).toString() : "";
-  if (!link) {
-    return null;
-  }
-
-  const title =
-    sanitizeFeedText(node.find(".list-title").first().text(), "") ||
-    sanitizeFeedText(node.find("h1, h2, h3, h4").first().text(), "") ||
-    sanitizeFeedText(node.find("a[href]").first().text(), "");
-  const excerpt =
-    sanitizeFeedText(node.find(".list-description").first().text(), "") ||
-    sanitizeFeedText(node.text(), "");
-  const date =
-    parseWebsiteDate(node.find("time").first().attr("datetime") || "") ||
-    parseWebsiteDateFromText(node.find("time").first().text()) ||
-    parseWebsiteDateFromText(node.text());
-
-  return {
-    title,
-    link,
-    excerpt,
-    date,
-  };
-}
-
 function buildSurysNewsroomCandidate($, block, pageUrl) {
   const node = $(block);
   const titleNode = node.find("h1, h2, h3, h4, .entry-title, .post-title").first();
@@ -2566,76 +2536,6 @@ export async function auditCraneCurrencyNewsroom(options = {}) {
     validationRejected: results.filter((entry) => !entry.accepted).length,
     results,
   };
-}
-
-async function extractSicpaNewsroomItems(feed, $, pageUrl) {
-  const discoveredCandidates = [];
-  const seenLinks = new Set();
-  const items = [];
-  let validatedCount = 0;
-  let skippedCount = 0;
-
-  $(".views-row, .media--type-document.media--view-mode-document-card")
-    .toArray()
-    .forEach((block) => {
-      const candidate = buildSicpaNewsroomCandidate($, block, pageUrl);
-      if (!candidate?.link) {
-        return;
-      }
-
-      const canonicalLink = canonicalizeUrl(candidate.link);
-      if (!canonicalLink || seenLinks.has(canonicalLink)) {
-        return;
-      }
-
-      seenLinks.add(canonicalLink);
-      discoveredCandidates.push(candidate);
-    });
-
-  console.log(`[SICPA_NEWSROOM] articles_discovered count=${discoveredCandidates.length}`);
-
-  for (const candidate of discoveredCandidates) {
-    const lowerLink = String(candidate.link || "").toLowerCase();
-
-    if (
-      !lowerLink.includes("/news/") ||
-      lowerLink.includes("/events/") ||
-      lowerLink.endsWith(".pdf") ||
-      lowerLink.includes("?page=") ||
-      lowerLink.includes("#")
-    ) {
-      skippedCount += 1;
-      continue;
-    }
-
-    const validated = await validateWebsiteArticleCandidate(candidate.link, candidate.title).catch((error) => {
-      console.warn(`Website article validation failed for ${candidate.link}:`, error?.message || error);
-      return null;
-    });
-
-    if (!validated?.accepted) {
-      skippedCount += 1;
-      if (validated?.reason) {
-        console.log(`Rejected website candidate ${candidate.link}: ${validated.reason}`);
-      }
-      continue;
-    }
-
-    validatedCount += 1;
-    items.push({
-      title: validated.title || candidate.title,
-      link: candidate.link,
-      isoDate: validated.isoDate || (candidate.date ? candidate.date.toISOString() : ""),
-      contentSnippet: validated.contentSnippet || candidate.excerpt || "",
-      author: "",
-      source: getSourceName(candidate.link),
-    });
-  }
-
-  console.log(`[SICPA_NEWSROOM] articles_validated count=${validatedCount}`);
-  console.log(`[SICPA_NEWSROOM] articles_skipped count=${skippedCount}`);
-
-  return items;
 }
 
 async function extractSurysNewsroomItems(feed, $, pageUrl) {
@@ -3939,7 +3839,7 @@ export async function extractWebsiteItems(feed, dependencies = {}) {
   }
 
   if (isSicpaNewsroomFeed(feed)) {
-    const items = await extractSicpaNewsroomItems(feed, $, fetchedUrl);
+    const items = await extractSicpaNewsroomItems(feed, $, fetchedUrl, { parseWebsiteDate, parseWebsiteDateFromText, validateWebsiteArticleCandidate, getSourceName });
     console.log(`Extracted ${items.length} candidate website items for source ${feed.id}`);
     return items;
   }
