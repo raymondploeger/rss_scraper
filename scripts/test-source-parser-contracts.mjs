@@ -1001,14 +1001,137 @@ try {
     console.log = originalSicpaConsoleLog;
     console.warn = originalSicpaConsoleWarn;
   }
+  // IQ Structures characterization: the dispatcher binds its real root-private validator; only listing/Axios boundaries are synthetic.
+  const iqUrl = "https://www.iqstructures.com/en/blog";
+  const iqResponseUrl = "https://response.iqstructures-synthetic.invalid/relocated/deep/listing/";
+  const iqPrimaryUrl = "https://response.iqstructures-synthetic.invalid/relocated/deep/en/article/primary";
+  const iqBoxUrl = "https://response.iqstructures-synthetic.invalid/relocated/deep/en/article/box";
+  const iqArticleLinkFallbackUrl = "https://response.iqstructures-synthetic.invalid/relocated/deep/en/article/article-link-fallback";
+  const iqArticleHrefFallbackUrl = "https://response.iqstructures-synthetic.invalid/relocated/deep/en/article/article-href-fallback";
+  const iqGenericFallbackResponseUrl = "https://response.iqstructures-synthetic.invalid/separate/response/en/article/";
+  const iqGenericFallbackHref = "plain-generic-fallback";
+  const iqGenericFallbackUrl = "https://response.iqstructures-synthetic.invalid/separate/response/en/article/plain-generic-fallback";
+  const iqUntitledUrl = "https://www.iqstructures.com/en/article/untitled-same";
+  const iqPermittedHostUrl = "https://partner-iqstructures-example.invalid/en/article/permitted-host";
+  const iqHyphenHostUrl = "https://www.iq-structures-example.invalid/en/article/hyphen-host";
+  const iqFallbackUrl = "https://www.iqstructures.com/en/article/fallback-date";
+  const iqRejectedUrl = "https://www.iqstructures.com/en/article/rejected";
+  const iqFailureUrl = "https://www.iqstructures.com/en/article/failure";
+  const iqLaterGoodUrl = "https://www.iqstructures.com/en/article/later-good";
+  const iqAcceptedUrls = [iqPrimaryUrl, iqBoxUrl, iqArticleLinkFallbackUrl, iqArticleHrefFallbackUrl, iqUntitledUrl, iqPermittedHostUrl, iqHyphenHostUrl, iqFallbackUrl, iqLaterGoodUrl];
+  const iqExpectedValidationOrder = [...iqAcceptedUrls.slice(0, 7), iqFallbackUrl, iqRejectedUrl, ...Array(env.scrapeRetryAttempts + 1).fill(iqFailureUrl), iqLaterGoodUrl];
+  const expectedIqFixtureHttpCalls = 45 + (2 * env.scrapeRetryAttempts);
+  let iqFixtureHttpCalls = 0;
+  const recordIqCall = () => { fixtureHttpCalls += 1; iqFixtureHttpCalls += 1; };
+  const iqArticle = await fixture("iq-structures-news-article.html");
+  const iqFallbackArticle = await fixture("iq-structures-news-article-fallback.html");
+  const iqListing = await fixture("iq-structures-news-listing.html");
+  const iqValidatedSnippet = "Synthetic IQ Structures article body used solely for an offline characterization. It is intentionally substantial enough for the existing private article validator and deliberately has no title metadata, so the discovery selector result remains observable without making any claim about public content, products, availability, or publications.";
+  const originalIqAxiosGet = axios.get;
+  const originalIqConsoleLog = console.log;
+  const originalIqConsoleWarn = console.warn;
+  const iqLogs = [];
+  const iqWarnings = [];
+  try {
+    console.log = (...args) => { iqLogs.push(args.map(String).join(" ")); };
+    console.warn = (...args) => { iqWarnings.push(args.map(String).join(" ")); };
+    let iqGenericValidatorPoisonCalls = 0;
+    const iqListingRequests = [];
+    const iqArticleRequests = [];
+    axios.get = async (url, options) => {
+      recordIqCall(); iqArticleRequests.push({ url, options }); assertWebsiteRequest({ url, options }, url);
+      if (url === iqFailureUrl) throw new Error("Synthetic IQ Structures per-article validation failure");
+      if (url === iqRejectedUrl) return { data: "<html><head><title>Contact us</title></head><body>synthetic reject</body></html>", request: { res: { responseUrl: url } } };
+      if (url === iqFallbackUrl) return { data: iqFallbackArticle, request: { res: { responseUrl: url } } };
+      if (iqAcceptedUrls.includes(url) || url === iqGenericFallbackUrl || url.includes("/en/article/iq-cap-")) return { data: iqArticle, request: { res: { responseUrl: url } } };
+      throw new Error(`Unexpected synthetic IQ Structures article URL: ${url}`);
+    };
+    const iqItems = await extractWebsiteItems({ id: "iq-structures-contract", name: "IQ Structures Newsroom", rssUrl: iqUrl, sourceType: "website", topic: "General" }, {
+      httpClient: { get: async (url, options) => { recordIqCall(); iqListingRequests.push({ url, options }); assertWebsiteRequest({ url, options }, iqUrl); return { data: iqListing, request: { res: { responseUrl: iqResponseUrl } } }; } },
+      validateWebsiteArticleCandidate: async () => { iqGenericValidatorPoisonCalls += 1; throw new Error("IQ Structures must ignore generic validator injection"); },
+    });
+    assert.equal(iqItems.length, 9, "IQ Structures keeps accepted candidates after filtered, rejected, and exhausted siblings");
+    assert.deepEqual(iqItems.map(({ title, link, isoDate, contentSnippet, author, source }) => ({ title, link, isoDate, contentSnippet, author, source })), [
+      { title: "First DOM heading title wins", link: iqPrimaryUrl, isoDate: "2025-11-12T13:14:15.000Z", contentSnippet: iqValidatedSnippet, author: "", source: "response.iqstructures-synthetic.invalid" },
+      { title: "Synthetic box title", link: iqBoxUrl, isoDate: "2025-11-12T13:14:15.000Z", contentSnippet: iqValidatedSnippet, author: "", source: "response.iqstructures-synthetic.invalid" },
+      { title: "Synthetic article-link fallback title", link: iqArticleLinkFallbackUrl, isoDate: "2025-11-12T13:14:15.000Z", contentSnippet: iqValidatedSnippet, author: "", source: "response.iqstructures-synthetic.invalid" },
+      { title: "Synthetic article href fallback title", link: iqArticleHrefFallbackUrl, isoDate: "2025-11-12T13:14:15.000Z", contentSnippet: iqValidatedSnippet, author: "", source: "response.iqstructures-synthetic.invalid" },
+      { title: "Later titled same URL accepted", link: iqUntitledUrl, isoDate: "2025-11-12T13:14:15.000Z", contentSnippet: iqValidatedSnippet, author: "", source: "iqstructures.com" },
+      { title: "Permitted broad iqstructures hostname", link: iqPermittedHostUrl, isoDate: "2025-11-12T13:14:15.000Z", contentSnippet: iqValidatedSnippet, author: "", source: "partner-iqstructures-example.invalid" },
+      { title: "Permitted broad iq-structures hostname", link: iqHyphenHostUrl, isoDate: "2025-11-12T13:14:15.000Z", contentSnippet: iqValidatedSnippet, author: "", source: "iq-structures-example.invalid" },
+      { title: "Synthetic listing-date fallback", link: iqFallbackUrl, isoDate: "2024-02-03T04:05:06.000Z", contentSnippet: "Synthetic IQ Structures fallback article body has no publication date and is intentionally substantial enough for the existing private article validator. It exists only to characterize listing-date fallback with invented offline text and makes no claim about public content, products, availability, or publications.", author: "", source: "iqstructures.com" },
+      { title: "Synthetic later GOOD candidate", link: iqLaterGoodUrl, isoDate: "2025-11-12T13:14:15.000Z", contentSnippet: iqValidatedSnippet, author: "", source: "iqstructures.com" },
+    ], "IQ Structures retains real validator metadata precedence, listing fallback, response-base links, and hostname mapping");
+    assert.equal(iqItems.every((item) => !("image" in item)), true, "IQ Structures intentionally omits image output even when validation finds an image");
+    const iqFirstListingExcerpt = sanitizeFeedText(cheerio.load(iqListing)(".blog__item").first().find(".blog__item-perex, .perex, .excerpt, p").first().text(), "");
+    assert.ok(iqFirstListingExcerpt.length > iqValidatedSnippet.length, "IQ Structures measures a first selected listing excerpt field longer than the nonempty validated snippet");
+    assert.equal(iqItems[0].contentSnippet, iqValidatedSnippet, "IQ Structures gives the shorter nonempty validated snippet precedence over the measured selected listing excerpt");
+    assert.equal(iqGenericValidatorPoisonCalls, 0, "IQ Structures ignores generic validator injection");
+    assert.deepEqual(iqListingRequests.map(({ url }) => url), [iqUrl], "IQ Structures injected listing has one request and no pagination");
+    assert.deepEqual(iqArticleRequests.map(({ url }) => url), iqExpectedValidationOrder, "IQ Structures keeps the fixed private-validation sequence after canonical reservation and URL filters");
+    assert.equal(iqLogs.filter((line) => line.startsWith("[IQ_STRUCTURES_NEWSROOM]")).join("\n"), `[IQ_STRUCTURES_NEWSROOM] source id=iq-structures-contract name=IQ Structures Newsroom requestedUrl=${iqUrl} fetchedUrl=${iqResponseUrl}\n[IQ_STRUCTURES_NEWSROOM] articles_discovered count=19\n[IQ_STRUCTURES_NEWSROOM] skipped link=https://www.iqstructures.com/en/article/reserved#first reason=non-article-url\n[IQ_STRUCTURES_NEWSROOM] skipped link=https://unrelated.example/en/article/unrelated-host reason=unexpected-hostname\n[IQ_STRUCTURES_NEWSROOM] skipped link=https://www.iqstructures.com/en/blog/no-required-article-segment reason=non-article-url\n[IQ_STRUCTURES_NEWSROOM] skipped link=https://www.iqstructures.com/en/article/en/tag/synthetic reason=non-article-url\n[IQ_STRUCTURES_NEWSROOM] skipped link=https://www.iqstructures.com/en/article/en/media/synthetic reason=non-article-url\n[IQ_STRUCTURES_NEWSROOM] skipped link=https://www.iqstructures.com/en/article/synthetic.pdf reason=non-article-url\n[IQ_STRUCTURES_NEWSROOM] skipped link=https://www.iqstructures.com/en/article/page?page=2 reason=non-article-url\n[IQ_STRUCTURES_NEWSROOM] skipped link=https://www.iqstructures.com/en/article/fragment#section reason=non-article-url\n[IQ_STRUCTURES_NEWSROOM] rejected link=${iqRejectedUrl} reason=blocked-page-title\n[IQ_STRUCTURES_NEWSROOM] articles_validated count=9\n[IQ_STRUCTURES_NEWSROOM] articles_skipped count=10`, "IQ Structures retains exact source, skip, rejection, and counter logs");
+    assert.equal(iqWarnings.filter((line) => line.includes(iqFailureUrl)).length, 1, "IQ Structures warns once after per-article retry exhaustion and continues");
+    assertNoRealIo("IQ Structures injected listing and private validation");
+
+    const iqGenericFallbackListingRequests = [];
+    const iqGenericFallbackArticleRequestsStart = iqArticleRequests.length;
+    assert.equal(iqGenericFallbackHref.includes("/en/article/"), false, "IQ Structures generic fallback fixture href has no article-path text");
+    const iqGenericFallbackItems = await extractWebsiteItems({ id: "iq-structures-contract", name: "IQ Structures Newsroom", rssUrl: iqUrl, sourceType: "website", topic: "General" }, {
+      httpClient: { get: async (url, options) => { recordIqCall(); iqGenericFallbackListingRequests.push({ url, options }); assertWebsiteRequest({ url, options }, iqUrl); return { data: `<html><body><div class="blog__item"><a href="${iqGenericFallbackHref}">Synthetic plain generic fallback</a><h3>Synthetic plain generic fallback title</h3><p>Synthetic plain generic fallback excerpt.</p></div></body></html>`, request: { res: { responseUrl: iqGenericFallbackResponseUrl } } }; } },
+    });
+    assert.deepEqual(iqGenericFallbackItems.map(({ title, link, isoDate, contentSnippet, author, source }) => ({ title, link, isoDate, contentSnippet, author, source })), [{ title: "Synthetic plain generic fallback title", link: iqGenericFallbackUrl, isoDate: "2025-11-12T13:14:15.000Z", contentSnippet: iqValidatedSnippet, author: "", source: "response.iqstructures-synthetic.invalid" }], "IQ Structures generic href fallback resolves a plain basename from an /en/article/ response directory");
+    assert.deepEqual(iqGenericFallbackListingRequests.map(({ url }) => url), [iqUrl], "IQ Structures generic fallback dispatcher has one listing request");
+    assert.deepEqual(iqArticleRequests.slice(iqGenericFallbackArticleRequestsStart).map(({ url }) => url), [iqGenericFallbackUrl], "IQ Structures generic fallback uses the shared private article fetch in order");
+    assertNoRealIo("IQ Structures generic fallback dispatcher");
+
+    const iqEmptyRequests = []; const iqEmptyLogsStart = iqLogs.length;
+    assert.deepEqual(await extractWebsiteItems({ id: "iq-structures-contract", name: "IQ Structures Newsroom", rssUrl: iqUrl, sourceType: "website", topic: "General" }, { httpClient: { get: async (url, options) => { recordIqCall(); iqEmptyRequests.push({ url, options }); assertWebsiteRequest({ url, options }, iqUrl); return { data: "<html><body></body></html>", request: { res: { responseUrl: iqResponseUrl } } }; } } }), [], "IQ Structures empty listing returns no items");
+    assert.deepEqual(iqEmptyRequests.map(({ url }) => url), [iqUrl]);
+    assert.equal(iqLogs.slice(iqEmptyLogsStart).filter((line) => line.startsWith("[IQ_STRUCTURES_NEWSROOM]")).join("\n"), `[IQ_STRUCTURES_NEWSROOM] source id=iq-structures-contract name=IQ Structures Newsroom requestedUrl=${iqUrl} fetchedUrl=${iqResponseUrl}\n[IQ_STRUCTURES_NEWSROOM] articles_discovered count=0\n[IQ_STRUCTURES_NEWSROOM] articles_validated count=0\n[IQ_STRUCTURES_NEWSROOM] articles_skipped count=0`);
+    assertNoRealIo("IQ Structures empty listing");
+
+    const iqCapUrls = Array.from({ length: 25 }, (_, index) => `https://www.iqstructures.com/en/article/iq-cap-${index}`);
+    const iqCapRequests = [];
+    const iqCapListing = `<html><body>${iqCapUrls.map((url, index) => `<div class="blog__item"><a class="blog__item-link" href="${url}">Synthetic IQ cap ${index}</a></div>`).join("")}</body></html>`;
+    const iqCapItems = await extractWebsiteItems({ id: "iq-structures-contract", name: "IQ Structures Newsroom", rssUrl: iqUrl, sourceType: "website", topic: "General" }, { httpClient: { get: async (url, options) => { recordIqCall(); iqCapRequests.push({ url, options }); assertWebsiteRequest({ url, options }, iqUrl); return { data: iqCapListing, request: { res: { responseUrl: iqResponseUrl } } }; } } });
+    assert.equal(iqCapItems.length, 25, "IQ Structures has no artificial candidate cap");
+    assert.deepEqual(iqCapRequests.map(({ url }) => url), [iqUrl], "IQ Structures cap case has no pagination request");
+    assert.deepEqual(iqArticleRequests.slice(-25).map(({ url }) => url), iqCapUrls, "IQ Structures validates every bounded accepted candidate in discovery order");
+    assertNoRealIo("IQ Structures uncapped candidate characterization");
+
+    const iqInitialErrors = []; const iqInitialRequests = [];
+    await assert.rejects(extractWebsiteItems({ id: "iq-structures-contract", name: "IQ Structures Newsroom", rssUrl: iqUrl, sourceType: "website", topic: "General" }, { httpClient: { get: async (url, options) => { recordIqCall(); iqInitialRequests.push({ url, options }); assertWebsiteRequest({ url, options }, iqUrl); const error = new Error(`Synthetic IQ Structures initial failure ${iqInitialErrors.length + 1}`); iqInitialErrors.push(error); throw error; } } }), (error) => error === iqInitialErrors.at(-1), "IQ Structures initial retry exhaustion preserves final error identity");
+    assert.equal(iqInitialErrors.length, env.scrapeRetryAttempts + 1, "IQ Structures initial listing has the shared retry budget");
+    assert.deepEqual(iqInitialRequests.map(({ url }) => url), Array(env.scrapeRetryAttempts + 1).fill(iqUrl), "IQ Structures initial retries have the fixed listing-only request sequence");
+    assertNoRealIo("IQ Structures initial retry exhaustion");
+
+    const iqDefaultUrl = "https://www.iqstructures.com/en/article/default-client";
+    const iqDefaultRequests = [];
+    axios.get = async (url, options) => { recordIqCall(); iqDefaultRequests.push({ url, options }); assertWebsiteRequest({ url, options }, url); if (url === iqUrl) return { data: `<html><body><div class="blog__item"><a class="blog__item-link" href="${iqDefaultUrl}">Synthetic IQ default title</a></div></body></html>`, request: { res: { responseUrl: iqResponseUrl } } }; if (url === iqDefaultUrl) return { data: iqArticle, request: { res: { responseUrl: url } } }; throw new Error(`Unexpected synthetic IQ Structures default URL: ${url}`); };
+    assert.deepEqual(await extractWebsiteItems({ id: "iq-structures-contract", name: "IQ Structures Newsroom", rssUrl: iqUrl, sourceType: "website", topic: "General" }, { validateWebsiteArticleCandidate: async () => { iqGenericValidatorPoisonCalls += 1; throw new Error("IQ Structures default client must ignore generic validator injection"); } }), [{ title: "Synthetic IQ default title", link: iqDefaultUrl, isoDate: "2025-11-12T13:14:15.000Z", contentSnippet: iqValidatedSnippet, author: "", source: "iqstructures.com" }], "IQ Structures production default client uses shared Axios for listing and private validation");
+    assert.equal(iqGenericValidatorPoisonCalls, 0, "IQ Structures default client never invokes generic validator injection");
+    assert.deepEqual(iqDefaultRequests.map(({ url }) => url), [iqUrl, iqDefaultUrl], "IQ Structures default-client sequence has one listing and one article request");
+    assertNoRealIo("IQ Structures default-client dispatcher");
+
+    let iqMalformedArticleCalls = 0;
+    axios.get = async () => { iqMalformedArticleCalls += 1; throw new Error("IQ Structures malformed discovery must not start article validation"); };
+    await assert.rejects(extractWebsiteItems({ id: "iq-structures-contract", name: "IQ Structures Newsroom", rssUrl: iqUrl, sourceType: "website", topic: "General" }, { httpClient: { get: async (url, options) => { recordIqCall(); assertWebsiteRequest({ url, options }, iqUrl); return { data: `<html><body><div class="blog__item"><a class="blog__item-link" href="${iqLaterGoodUrl}">Prior valid discovery</a></div><div class="blog__item"><a class="blog__item-link" href="http://[">Malformed later link</a></div></body></html>`, request: { res: { responseUrl: iqResponseUrl } } }; } } }), /Invalid URL/, "IQ Structures malformed later href rejects from new URL");
+    assert.equal(iqMalformedArticleCalls, 0, "IQ Structures malformed discovery rejects before any article request");
+    assertNoRealIo("IQ Structures malformed discovery rejection");
+  } finally {
+    axios.get = originalIqAxiosGet;
+    console.log = originalIqConsoleLog;
+    console.warn = originalIqConsoleWarn;
+  }
   const expectedLandqartFixtureHttpCalls = 1 + 1;
   const expectedLinxensFixtureHttpCalls = 4 + 3 + 2 + 3 + (env.scrapeRetryAttempts + 2);
   const expectedKoenigFixtureHttpCalls = 53 + (2 * env.scrapeRetryAttempts);
   const expectedAtlanticFixtureHttpCalls = 47 + (3 * env.scrapeRetryAttempts);
   assert.equal(sicpaFixtureHttpCalls, expectedSicpaFixtureHttpCalls, "SICPA must use its fixed fixture HTTP call budget");
+  assert.equal(iqFixtureHttpCalls, expectedIqFixtureHttpCalls, "IQ Structures must use its fixed fixture HTTP call budget");
   assert.equal(atlanticFixtureHttpCalls, expectedAtlanticFixtureHttpCalls, "Atlantic Zeiser must use its fixed fixture HTTP call budget");
   assert.equal(cbpFixtureHttpCalls, expectedCbpFixtureHttpCalls, "CBP must use its fixed fixture HTTP call budget");
-  assert.equal(fixtureHttpCalls, 12 + (2 * (env.scrapeRetryAttempts + 1)) + 5 + 3 + 10 + env.scrapeRetryAttempts + 11 + env.scrapeRetryAttempts + expectedLandqartFixtureHttpCalls + expectedLinxensFixtureHttpCalls + expectedKoenigFixtureHttpCalls + expectedAtlanticFixtureHttpCalls + expectedGovUkFixtureHttpCalls + expectedCbpFixtureHttpCalls + expectedSicpaFixtureHttpCalls, "each parser path must use its injected fixture HTTP boundary");
+  assert.equal(fixtureHttpCalls, 12 + (2 * (env.scrapeRetryAttempts + 1)) + 5 + 3 + 10 + env.scrapeRetryAttempts + 11 + env.scrapeRetryAttempts + expectedLandqartFixtureHttpCalls + expectedLinxensFixtureHttpCalls + expectedKoenigFixtureHttpCalls + expectedAtlanticFixtureHttpCalls + expectedGovUkFixtureHttpCalls + expectedCbpFixtureHttpCalls + expectedSicpaFixtureHttpCalls + expectedIqFixtureHttpCalls, "each parser path must use its injected fixture HTTP boundary");
   process.stdout.write("source parser contracts: PASS\\n");
 } finally {
   axios.defaults.adapter = original.axiosAdapter; http.request = original.httpRequest; https.request = original.httpsRequest; net.connect = original.netConnect; globalThis.fetch = original.fetch;
