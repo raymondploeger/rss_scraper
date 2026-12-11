@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>Synthetic GOV.UK RSS feed</title><link>https://fixtures.invalid/</link><description>Offline only</description>
+  <item><title>  Synthetic &lt;b&gt;RSS&lt;/b&gt; retained title  </title><link>https://fixtures.invalid/government/news/rss-retained?utm_source=fixture</link><pubDate>Tue, 02 Sep 2025 10:11:12 GMT</pubDate><description>RSS &lt;em&gt;snippet&lt;/em&gt; &amp;amp; detail.</description><author>  Synthetic RSS Author  </author></item>
+  <item><title> </title><link>https://fixtures.invalid/government/news/titleless-first?utm_source=fixture#fragment</link></item>
+  <item><title>Later title is suppressed by first identity</title><link>https://fixtures.invalid/government/news/titleless-first</link></item>
+  <item><title>Same retained title</title><link>https://fixtures.invalid/government/news/same-title-one</link></item>
+  <item><title>Same retained title</title><link>https://fixtures.invalid/government/news/same-title-two</link></item>
+  <item><title>Rejected policy candidate</title><link>https://fixtures.invalid/guidance/not-news</link></item>
+  <item><title>Missing link candidate</title></item>
+  <item><title>Empty link candidate</title><link></link></item>
+  <item><title>Unresolvable link candidate</title><link>not a valid absolute URL</link></item>
+</channel></rss>

@@ -650,12 +650,161 @@ try {
     const empty = await extractWebsiteItems({ id: "empty", name: "Synthetic empty", rssUrl: "https://ofs.ch/en/insights", sourceType: "website", topic: "General" }, { httpClient: makeHttp(body), validateWebsiteArticleCandidate: validation });
     assert.deepEqual(empty, []); assert.equal(validationCalls.length, callsBeforeNegativeCases, "empty, malformed, and navigation-only listings must not validate candidates"); assertNoRealIo("negative website extraction");
   }
+  // GOV.UK characterization: these are fixed before any GOV.UK invocation.
+  // Every successful feed case is exactly [listing, Atom/RSS]; the nested parser
+  // fetch has no retry wrapper, while the initial listing retains the shared retry.
+  const expectedGovUkFixtureHttpCalls = 22 + env.scrapeRetryAttempts;
+  const govUkUrl = "https://www.gov.uk/search/news-and-communications";
+  const govUkResponseUrl = "https://fixtures.invalid/redirected/search/deep/";
+  const govUkAtomUrl = "https://fixtures.invalid/redirected/search/feeds/gov-uk-atom.xml";
+  const govUkRssUrl = "https://fixtures.invalid/feeds/gov-uk-rss.xml";
+  const govUkFeed = { id: "govuk", name: "GOV.UK News and Communications", rssUrl: govUkUrl, sourceType: "website", topic: "General" };
+  const govUkListing = await fixture("gov-uk-listing.html");
+  const govUkRssListing = govUkListing.replace("../feeds/gov-uk-atom.xml", "/feeds/gov-uk-rss.xml");
+  const govUkAtom = await fixture("gov-uk-atom.xml");
+  const govUkRss = await fixture("gov-uk-rss.xml");
+  const assertGovUkFeedRequest = (request, url) => {
+    assert.equal(request.url, url, "GOV.UK nested parser keeps its resolved feed URL");
+    assert.deepEqual({
+      timeout: request.options.timeout, responseType: request.options.responseType, maxRedirects: request.options.maxRedirects,
+      maxContentLength: request.options.maxContentLength, maxBodyLength: request.options.maxBodyLength, headers: request.options.headers,
+    }, {
+      timeout: env.requestTimeoutMs, responseType: "text", maxRedirects: 5,
+      maxContentLength: env.sourceResponseMaxBytes, maxBodyLength: env.sourceResponseMaxBytes,
+      headers: { "User-Agent": "RSS Monitor Dashboard/2.0", Accept: "application/rss+xml, application/atom+xml, application/xml, text/xml, text/plain;q=0.8, */*;q=0.5" },
+    }, "GOV.UK nested parser keeps its exact RSS/Atom transport bounds and headers");
+    assert.equal(request.options.validateStatus(200), true);
+    assert.equal(request.options.validateStatus(399), true);
+    assert.equal(request.options.validateStatus(400), false);
+  };
+  const makeGovUkListingClient = (requests, body = govUkListing) => ({ get: async (url, options) => {
+    fixtureHttpCalls += 1; requests.push({ url, options }); assertWebsiteRequest({ url, options }, govUkUrl);
+    return { data: body, request: { res: { responseUrl: govUkResponseUrl } } };
+  } });
+  const makeGovUkRssBody = (item) => `<?xml version="1.0"?><rss version="2.0"><channel><title>Offline GOV.UK</title><link>https://fixtures.invalid/</link><description>Offline only</description>${item}</channel></rss>`;
+  const originalGovUkAxiosGet = axios.get;
+  try {
+    const rssListingRequests = [];
+    const rssFeedRequests = [];
+    let genericValidatorPoisonCalls = 0;
+    axios.get = async (url, options) => {
+      fixtureHttpCalls += 1; rssFeedRequests.push({ url, options }); assertGovUkFeedRequest({ url, options }, govUkRssUrl);
+      return { data: govUkRss, request: { res: { responseUrl: govUkRssUrl } } };
+    };
+    const rssItems = await extractWebsiteItems(govUkFeed, {
+      httpClient: makeGovUkListingClient(rssListingRequests, govUkRssListing),
+      validateWebsiteArticleCandidate: async () => { genericValidatorPoisonCalls += 1; throw new Error("GOV.UK must not use generic validator injection"); },
+    });
+    assert.deepEqual(rssItems, [
+      { title: "Synthetic RSS retained title", link: "https://fixtures.invalid/government/news/rss-retained?utm_source=fixture", isoDate: "2025-09-02T10:11:12.000Z", contentSnippet: "RSS snippet & detail.", author: "Synthetic RSS Author", source: "gov.uk" },
+      { title: "Same retained title", link: "https://fixtures.invalid/government/news/same-title-one", isoDate: "", contentSnippet: "", author: "", source: "gov.uk" },
+      { title: "Same retained title", link: "https://fixtures.invalid/government/news/same-title-two", isoDate: "", contentSnippet: "", author: "", source: "gov.uk" },
+    ], "GOV.UK uses real RSS parsing, sanitization, policy, and first-wins canonical identity before final title filtering");
+    assert.deepEqual(rssListingRequests.map(({ url }) => url), [govUkUrl]);
+    assert.deepEqual(rssFeedRequests.map(({ url }) => url), [govUkRssUrl], "GOV.UK requests no article HTML after its listing and feed");
+    assert.equal(genericValidatorPoisonCalls, 0, "GOV.UK does not use generic validator injection");
+    assertNoRealIo("GOV.UK RSS mapping, policy, deduplication, and no article fetch");
+
+    const atomListingRequests = [];
+    const atomFeedRequests = [];
+    axios.get = async (url, options) => {
+      fixtureHttpCalls += 1; atomFeedRequests.push({ url, options }); assertGovUkFeedRequest({ url, options }, govUkAtomUrl);
+      return { data: govUkAtom, request: { res: { responseUrl: govUkAtomUrl } } };
+    };
+    const atomItems = await extractWebsiteItems(govUkFeed, { httpClient: makeGovUkListingClient(atomListingRequests) });
+    assert.deepEqual(atomItems, [{ title: "Synthetic <b>Atom</b> retained title", link: "https://fixtures.invalid/government/news/atom-retained?utm_source=fixture", isoDate: "2025-09-01T10:11:12.000Z", contentSnippet: "Atom <em>summary</em> & detail.", author: "Synthetic Atom Author", source: "gov.uk" }], "GOV.UK selects the first matching Atom alternate, resolves it from the response URL, and maps real Atom parser fields");
+    assert.deepEqual(atomListingRequests.map(({ url }) => url), [govUkUrl]);
+    assert.deepEqual(atomFeedRequests.map(({ url }) => url), [govUkAtomUrl]);
+    assertNoRealIo("GOV.UK Atom alternate and response-base resolution");
+
+    for (const [label, listing] of [
+      ["wrong-type-only", '<html><head><link rel="alternate" type="application/rss+xml" href="/feeds/gov-uk-rss.xml"></head></html>'],
+      ["empty-href", '<html><head><link rel="alternate" type="application/atom+xml" href=""></head></html>'],
+      ["unresolvable-href", '<html><head><link rel="alternate" type="application/atom+xml" href="http://["></head></html>'],
+    ]) {
+      const listingRequests = [];
+      let unexpectedNestedCalls = 0;
+      axios.get = async () => { unexpectedNestedCalls += 1; throw new Error(`GOV.UK ${label} alternate must not fetch a nested feed`); };
+      assert.deepEqual(await extractWebsiteItems(govUkFeed, { httpClient: makeGovUkListingClient(listingRequests, listing) }), [], `GOV.UK ${label} Atom alternate produces no items`);
+      assert.deepEqual(listingRequests.map(({ url }) => url), [govUkUrl], `GOV.UK ${label} Atom alternate makes one initial-listing request`);
+      assert.equal(unexpectedNestedCalls, 0, `GOV.UK ${label} Atom alternate makes zero nested-feed calls`);
+      assertNoRealIo(`GOV.UK ${label} Atom alternate`);
+    }
+
+    for (const [label, item] of [
+      ["missing", "<item><title>Missing</title></item>"],
+      ["empty", "<item><title>Empty</title><link></link></item>"],
+      ["unresolvable", "<item><title>Unresolvable</title><link>not a valid absolute URL</link></item>"],
+    ]) {
+      const listingRequests = []; const feedRequests = [];
+      axios.get = async (url, options) => {
+        fixtureHttpCalls += 1; feedRequests.push({ url, options }); assertGovUkFeedRequest({ url, options }, govUkRssUrl);
+        return { data: makeGovUkRssBody(item), request: { res: { responseUrl: govUkRssUrl } } };
+      };
+      assert.deepEqual(await extractWebsiteItems(govUkFeed, { httpClient: makeGovUkListingClient(listingRequests, govUkRssListing) }), [], `GOV.UK ${label} item links produce no items`);
+      assert.deepEqual(listingRequests.map(({ url }) => url), [govUkUrl]);
+      assert.deepEqual(feedRequests.map(({ url }) => url), [govUkRssUrl]);
+      assertNoRealIo(`GOV.UK ${label} item link`);
+    }
+
+    const emptyListingRequests = []; const emptyFeedRequests = [];
+    axios.get = async (url, options) => {
+      fixtureHttpCalls += 1; emptyFeedRequests.push({ url, options }); assertGovUkFeedRequest({ url, options }, govUkRssUrl);
+      return { data: makeGovUkRssBody(""), request: { res: { responseUrl: govUkRssUrl } } };
+    };
+    assert.deepEqual(await extractWebsiteItems(govUkFeed, { httpClient: makeGovUkListingClient(emptyListingRequests, govUkRssListing) }), [], "GOV.UK empty parsed feeds produce no items");
+    assert.deepEqual(emptyListingRequests.map(({ url }) => url), [govUkUrl]);
+    assert.deepEqual(emptyFeedRequests.map(({ url }) => url), [govUkRssUrl]);
+    assertNoRealIo("GOV.UK empty feed");
+
+    const malformedListingRequests = []; const malformedFeedRequests = [];
+    axios.get = async (url, options) => {
+      fixtureHttpCalls += 1; malformedFeedRequests.push({ url, options }); assertGovUkFeedRequest({ url, options }, govUkRssUrl);
+      return { data: "<rss><channel><item>", request: { res: { responseUrl: govUkRssUrl } } };
+    };
+    await assert.rejects(extractWebsiteItems(govUkFeed, { httpClient: makeGovUkListingClient(malformedListingRequests, govUkRssListing) }), /unexpected|unclosed|invalid/i, "GOV.UK malformed XML rejects through the real parser");
+    assert.deepEqual(malformedListingRequests.map(({ url }) => url), [govUkUrl]);
+    assert.deepEqual(malformedFeedRequests.map(({ url }) => url), [govUkRssUrl]);
+    assertNoRealIo("GOV.UK malformed feed rejection");
+
+    const nestedListingRequests = []; const nestedFeedRequests = [];
+    const nestedRejection = new Error("Synthetic GOV.UK nested feed rejection identity");
+    axios.get = async (url, options) => { fixtureHttpCalls += 1; nestedFeedRequests.push({ url, options }); assertGovUkFeedRequest({ url, options }, govUkRssUrl); throw nestedRejection; };
+    await assert.rejects(extractWebsiteItems(govUkFeed, { httpClient: makeGovUkListingClient(nestedListingRequests, govUkRssListing) }), (error) => error === nestedRejection, "GOV.UK nested feed rejection preserves identity");
+    assert.deepEqual(nestedListingRequests.map(({ url }) => url), [govUkUrl]);
+    assert.deepEqual(nestedFeedRequests.map(({ url }) => url), [govUkRssUrl], "GOV.UK nested feed rejection has no retry");
+    assertNoRealIo("GOV.UK nested feed rejection");
+
+    const initialErrors = [];
+    let unexpectedNestedCalls = 0;
+    axios.get = async () => { unexpectedNestedCalls += 1; throw new Error("GOV.UK initial retry must not fetch a nested feed"); };
+    await assert.rejects(extractWebsiteItems(govUkFeed, { httpClient: { get: async (url, options) => {
+      fixtureHttpCalls += 1; assertWebsiteRequest({ url, options }, govUkUrl); const error = new Error(`Synthetic GOV.UK initial failure ${initialErrors.length + 1}`); initialErrors.push(error); throw error;
+    } } }), (error) => error === initialErrors.at(-1), "GOV.UK initial listing retries and preserves its final error identity");
+    assert.equal(initialErrors.length, env.scrapeRetryAttempts + 1, "GOV.UK initial listing has the shared retry budget");
+    assert.equal(unexpectedNestedCalls, 0, "GOV.UK initial failure never reaches the nested feed");
+    assertNoRealIo("GOV.UK initial listing retry rejection");
+
+    const defaultRequests = [];
+    axios.get = async (url, options) => {
+      fixtureHttpCalls += 1; defaultRequests.push({ url, options });
+      if (url === govUkUrl) { assertWebsiteRequest({ url, options }, govUkUrl); return { data: govUkListing, request: { res: { responseUrl: govUkResponseUrl } } }; }
+      assertGovUkFeedRequest({ url, options }, govUkAtomUrl);
+      return { data: govUkAtom, request: { res: { responseUrl: govUkAtomUrl } } };
+    };
+    assert.equal((await extractWebsiteItems(govUkFeed, { validateWebsiteArticleCandidate: async () => { throw new Error("GOV.UK default client must ignore generic validator injection"); } })).length, 1, "GOV.UK production default-client listing and nested parser use shared Axios only");
+    assert.deepEqual(defaultRequests.map(({ url }) => url), [govUkUrl, govUkAtomUrl], "GOV.UK default client has the fixed two-request sequence and no article fetch");
+    assertNoRealIo("GOV.UK default-client dispatcher");
+
+  } finally {
+    axios.get = originalGovUkAxiosGet;
+  }
   const expectedLandqartFixtureHttpCalls = 1 + 1;
   const expectedLinxensFixtureHttpCalls = 4 + 3 + 2 + 3 + (env.scrapeRetryAttempts + 2);
   const expectedKoenigFixtureHttpCalls = 53 + (2 * env.scrapeRetryAttempts);
   const expectedAtlanticFixtureHttpCalls = 47 + (3 * env.scrapeRetryAttempts);
   assert.equal(atlanticFixtureHttpCalls, expectedAtlanticFixtureHttpCalls, "Atlantic Zeiser must use its fixed fixture HTTP call budget");
-  assert.equal(fixtureHttpCalls, 12 + (2 * (env.scrapeRetryAttempts + 1)) + 5 + 3 + 10 + env.scrapeRetryAttempts + 11 + env.scrapeRetryAttempts + expectedLandqartFixtureHttpCalls + expectedLinxensFixtureHttpCalls + expectedKoenigFixtureHttpCalls + expectedAtlanticFixtureHttpCalls, "each parser path must use its injected fixture HTTP boundary");
+  assert.equal(fixtureHttpCalls, 12 + (2 * (env.scrapeRetryAttempts + 1)) + 5 + 3 + 10 + env.scrapeRetryAttempts + 11 + env.scrapeRetryAttempts + expectedLandqartFixtureHttpCalls + expectedLinxensFixtureHttpCalls + expectedKoenigFixtureHttpCalls + expectedAtlanticFixtureHttpCalls + expectedGovUkFixtureHttpCalls, "each parser path must use its injected fixture HTTP boundary");
   process.stdout.write("source parser contracts: PASS\\n");
 } finally {
   axios.defaults.adapter = original.axiosAdapter; http.request = original.httpRequest; https.request = original.httpsRequest; net.connect = original.netConnect; globalThis.fetch = original.fetch;

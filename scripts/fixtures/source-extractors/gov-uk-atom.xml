@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Synthetic GOV.UK Atom feed</title>
+  <id>https://fixtures.invalid/feeds/gov-uk-atom.xml</id>
+  <updated>2025-09-01T10:11:12Z</updated>
+  <entry>
+    <title type="html">Synthetic &amp;lt;b&amp;gt;Atom&amp;lt;/b&amp;gt; retained title</title>
+    <link rel="self" href="https://fixtures.invalid/government/news/atom-self" />
+    <link rel="alternate" type="text/html" href="https://fixtures.invalid/government/news/atom-retained?utm_source=fixture" />
+    <id>https://fixtures.invalid/government/news/atom-id</id>
+    <updated>2025-09-01T10:11:12Z</updated>
+    <summary type="html">Atom &amp;lt;em&amp;gt;summary&amp;lt;/em&amp;gt; &amp;amp; detail.</summary>
+    <author><name>  Synthetic Atom Author  </name></author>
+  </entry>
+</feed>
