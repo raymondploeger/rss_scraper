@@ -1,0 +1,10 @@
+[Unit]
+Description=Every 15 minutes, with boot catch-up
+
+[Timer]
+OnCalendar=*:0/15
+Persistent=true
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target

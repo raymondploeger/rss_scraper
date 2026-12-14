@@ -1,0 +1,97 @@
+# TEST INPUT ONLY — reduced fixture for regression tests; NOT runnable and never an install, deploy, or restore recipe.
+# Sanitized paths only; no secret values. The backup command below is intentionally inert.
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: rss_scraper
+      POSTGRES_DB: rss_scraper_test
+      POSTGRES_PASSWORD_FILE: /run/rss-secrets/db_password
+    volumes: [./postgres:/var/lib/postgresql, ./secrets:/run/rss-secrets:ro]
+  # NAS APP BEGIN
+  app:
+    user: "0:0"
+    image: rss-scraper-nas:405e7287890aafe68105dbbd744b25f27ee2a549
+    build:
+      context: https://codeload.github.com/raymondploeger/rss_scraper/tar.gz/405e7287890aafe68105dbbd744b25f27ee2a549
+      dockerfile_inline: |
+        FROM node:22-alpine
+        LABEL org.opencontainers.image.revision="405e7287890aafe68105dbbd744b25f27ee2a549"
+        WORKDIR /app
+        COPY rss_scraper-405e7287890aafe68105dbbd744b25f27ee2a549/backend/package.json rss_scraper-405e7287890aafe68105dbbd744b25f27ee2a549/backend/package-lock.json* ./backend/
+        COPY rss_scraper-405e7287890aafe68105dbbd744b25f27ee2a549/backend/prisma ./backend/prisma
+        RUN cd backend && npm ci --omit=dev --no-audit --no-fund
+        COPY rss_scraper-405e7287890aafe68105dbbd744b25f27ee2a549/backend/src ./backend/src
+        COPY rss_scraper-405e7287890aafe68105dbbd744b25f27ee2a549/backend/scripts ./backend/scripts
+        COPY rss_scraper-405e7287890aafe68105dbbd744b25f27ee2a549/backend/data ./backend/data
+        COPY rss_scraper-405e7287890aafe68105dbbd744b25f27ee2a549/frontend/public ./frontend/public
+        ENV HOST=0.0.0.0 PORT=3000
+        EXPOSE 3000
+        CMD ["npm", "--prefix", "backend", "start"]
+    restart: unless-stopped
+    mem_limit: 3g
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3000"
+      CLIENT_ORIGIN: http://192.168.2.24:3080
+      PUBLIC_APP_URL: http://192.168.2.24:3080
+      SCHEDULER_ENABLED: "true"
+      BOOTSTRAP_INITIAL_SYNC_ENABLED: "false"
+      ARTICLE_RETENTION_ENABLED: "false"
+      MAX_FEEDS: "50"
+      POLL_CONCURRENCY: "2"
+      POLL_CRON: "0 * * * *"
+      REFRESH_ABORT_RSS_MB: "2200"
+      REQUEST_TIMEOUT_MS: "10000"
+      SCHEDULED_BATCH_DELAY_MS: "2500"
+      SCHEDULED_POLL_CONCURRENCY: "1"
+      SCRAPE_RETRY_ATTEMPTS: "2"
+    ports:
+      - "192.168.2.24:3080:3000"
+    volumes: [./secrets:/run/rss-secrets:ro, ./app-data:/app/data]
+    depends_on: {db: {condition: service_healthy}}
+    entrypoint: ["sh", "-ec"]
+    command:
+      - export DATABASE_URL="postgresql://rss_scraper:$$(cat /run/rss-secrets/db_password)@db:5432/rss_scraper_final_20261214?schema=public"; exec npm --prefix backend start
+    labels:
+      org.opencontainers.image.revision: 405e7287890aafe68105dbbd744b25f27ee2a549
+      org.rss-scraper.environment: nas-production
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+  # NAS APP END
+  backup:
+    image: postgres:18
+    user: "0:0"
+    restart: unless-stopped
+    read_only: true
+    mem_limit: 256m
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    depends_on: {db: {condition: service_healthy}}
+    volumes: [./secrets:/run/rss-secrets:ro, ./backups:/backups]
+    entrypoint: ["sh", "-ec"]
+    command: >-
+      umask 077; export PGHOST=db PGPORT=5432 PGUSER=rss_scraper PGDATABASE=rss_scraper_final_20261214; export PGPASSWORD="$$(cat /run/rss-secrets/db_password)"; while :; do sleep 86400; done
+  backup-sftp:
+    image: rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
+    user: "1000:10"
+    restart: unless-stopped
+    read_only: true
+    mem_limit: 96m
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    ports: ["192.168.2.24:3081:2022"]
+    volumes: [./backups:/backups:ro, ./backup-transport:/config]
+    tmpfs: [/tmp:size=16m,mode=1777]
+    entrypoint: ["sh", "-ec"]
+    command: >-
+      chmod 700 /config; chmod 600 /config/backup_host; exec rclone serve sftp /backups --addr :2022 --authorized-keys /config/backup_client.pub --key /config/backup_host --read-only --config /dev/null --cache-dir /tmp/rclone --log-level INFO
+    labels: {org.rss-scraper.environment: nas-backup-export}

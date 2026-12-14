@@ -1,0 +1,11 @@
+[Unit]
+Description=Pull and verify RSS NAS backup
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/usr/bin/python3 /opt/rss-nas/backup_pull.py --config /etc/rss-nas/backup-pull.json
+NoNewPrivileges=yes
+PrivateTmp=yes

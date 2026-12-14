@@ -1,0 +1,4 @@
+*
+!deploy.py
+!Dockerfile.controller
+!.dockerignore
