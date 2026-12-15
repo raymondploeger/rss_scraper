@@ -1123,15 +1123,114 @@ try {
     console.log = originalIqConsoleLog;
     console.warn = originalIqConsoleWarn;
   }
+  // eu-LISA characterization: preserve the central dispatcher/private-validator boundary while isolating it offline.
+  const euLisaUrl = "https://www.eulisa.europa.eu/news-and-events";
+  const euLisaResponseUrl = "https://www.eulisa.europa.eu/news-and-events/relocated/listing/";
+  const euLisaFeed = { id: "eulisa-contract", name: "eu-LISA Updates", rssUrl: euLisaUrl, sourceType: "website", topic: "General" };
+  const euLisaPrimaryUrl = "https://www.eulisa.europa.eu/newsroom/synthetic-primary";
+  const euLisaNewsUrl = "https://www.eulisa.europa.eu/news-and-events/news/synthetic-news";
+  const euLisaEventUrl = "https://www.eulisa.europa.eu/news-and-events/events/synthetic-event";
+  const euLisaFallbackUrl = "https://www.eulisa.europa.eu/newsroom/synthetic-fallback";
+  const euLisaRetainedUrl = "https://www.eulisa.europa.eu/newsroom/synthetic-retained-after-nav";
+  const euLisaRejectedUrl = "https://www.eulisa.europa.eu/newsroom/synthetic-rejected";
+  const euLisaFailureUrl = "https://www.eulisa.europa.eu/newsroom/synthetic-validation-failure";
+  const euLisaLaterGoodUrl = "https://www.eulisa.europa.eu/newsroom/synthetic-later-good";
+  const euLisaAcceptedUrls = [euLisaPrimaryUrl, euLisaNewsUrl, euLisaEventUrl, euLisaFallbackUrl, euLisaRetainedUrl, euLisaLaterGoodUrl];
+  const euLisaExpectedValidationOrder = [...euLisaAcceptedUrls.slice(0, 5), euLisaRejectedUrl, ...Array(env.scrapeRetryAttempts + 1).fill(euLisaFailureUrl), euLisaLaterGoodUrl];
+  const expectedEuLisaFixtureHttpCalls = 44 + (2 * env.scrapeRetryAttempts);
+  let euLisaFixtureHttpCalls = 0;
+  const recordEuLisaCall = () => { fixtureHttpCalls += 1; euLisaFixtureHttpCalls += 1; };
+  const euLisaListing = await fixture("eulisa-news-listing.html");
+  const euLisaArticle = await fixture("eulisa-news-article.html");
+  const euLisaFallbackArticle = await fixture("eulisa-news-article-fallback.html");
+  const euLisaListingDocument = cheerio.load(euLisaListing);
+  const euLisaPrimaryAnchor = euLisaListingDocument('main article a[href="../../../newsroom/synthetic-primary"]').first();
+  assert.equal(euLisaPrimaryAnchor.find("time").attr("datetime"), "2024-01-02T03:04:05Z", "eu-LISA primary selected anchor contains its conflicting listing datetime");
+  const euLisaValidatedSnippet = "Synthetic eu-LISA article body used solely for offline characterization. It has intentionally conflicting nonempty article metadata and text so the real private validator's output mapping remains observable without claiming any public publication, event, service, availability, policy, or current source markup.";
+  const euLisaFallbackSnippet = "Synthetic eu-LISA fallback article body exists only to characterize existing listing-date and empty-image fallback behavior. Its invented text is sufficiently article-shaped through the current newsroom context and makes no public-content, availability, or markup claim.";
+  const originalEuLisaAxiosGet = axios.get;
+  const originalEuLisaConsoleLog = console.log;
+  const originalEuLisaConsoleWarn = console.warn;
+  try {
+    const euLisaLogs = []; const euLisaWarnings = [];
+    console.log = (...args) => { euLisaLogs.push(args.map(String).join(" ")); };
+    console.warn = (...args) => { euLisaWarnings.push(args.map(String).join(" ")); };
+    let euLisaGenericValidatorPoisonCalls = 0;
+    const euLisaListingRequests = []; const euLisaArticleRequests = [];
+    axios.get = async (url, options) => {
+      recordEuLisaCall(); euLisaArticleRequests.push({ url, options }); assertWebsiteRequest({ url, options }, url);
+      if (url === euLisaFailureUrl) throw new Error("Synthetic eu-LISA per-article validation failure");
+      if (url === euLisaRejectedUrl) return { data: "<html><head><title>Contact us</title></head><body>synthetic rejection</body></html>", request: { res: { responseUrl: url } } };
+      if (url === euLisaFallbackUrl) return { data: euLisaFallbackArticle, request: { res: { responseUrl: url } } };
+      if (euLisaAcceptedUrls.includes(url) || url.includes("/synthetic-cap-")) return { data: euLisaArticle, request: { res: { responseUrl: url } } };
+      throw new Error(`Unexpected synthetic eu-LISA article URL: ${url}`);
+    };
+    const euLisaItems = await extractWebsiteItems(euLisaFeed, {
+      httpClient: { get: async (url, options) => { recordEuLisaCall(); euLisaListingRequests.push({ url, options }); assertWebsiteRequest({ url, options }, euLisaUrl); return { data: euLisaListing, request: { res: { responseUrl: euLisaResponseUrl } } }; } },
+      validateWebsiteArticleCandidate: async () => { euLisaGenericValidatorPoisonCalls += 1; throw new Error("eu-LISA must ignore generic validator injection"); },
+    });
+    assert.deepEqual(euLisaItems, [
+      { title: "Synthetic eu-LISA article title wins", link: euLisaPrimaryUrl, isoDate: "2025-12-13T14:15:16.000Z", image: "https://www.eulisa.europa.eu/media/synthetic-eulisa.jpg", contentSnippet: euLisaValidatedSnippet, author: "", source: "eulisa.europa.eu" },
+      { title: "Synthetic eu-LISA article title wins", link: euLisaNewsUrl, isoDate: "2025-12-13T14:15:16.000Z", image: "https://www.eulisa.europa.eu/media/synthetic-eulisa.jpg", contentSnippet: euLisaValidatedSnippet, author: "", source: "eulisa.europa.eu" },
+      { title: "Synthetic eu-LISA article title wins", link: euLisaEventUrl, isoDate: "2025-12-13T14:15:16.000Z", image: "https://www.eulisa.europa.eu/media/synthetic-eulisa.jpg", contentSnippet: euLisaValidatedSnippet, author: "", source: "eulisa.europa.eu" },
+      { title: "Synthetic listing-date fallback", link: euLisaFallbackUrl, isoDate: "2024-05-06T07:08:09.000Z", image: "", contentSnippet: euLisaFallbackSnippet, author: "", source: "eulisa.europa.eu" },
+      { title: "Synthetic eu-LISA article title wins", link: euLisaRetainedUrl, isoDate: "2025-12-13T14:15:16.000Z", image: "https://www.eulisa.europa.eu/media/synthetic-eulisa.jpg", contentSnippet: euLisaValidatedSnippet, author: "", source: "eulisa.europa.eu" },
+      { title: "Synthetic eu-LISA article title wins", link: euLisaLaterGoodUrl, isoDate: "2025-12-13T14:15:16.000Z", image: "https://www.eulisa.europa.eu/media/synthetic-eulisa.jpg", contentSnippet: euLisaValidatedSnippet, author: "", source: "eulisa.europa.eu" },
+    ], "eu-LISA keeps root-private validation metadata, listing fallbacks, and output mapping");
+    assert.equal(euLisaGenericValidatorPoisonCalls, 0, "eu-LISA never invokes the generic injected validator");
+    assert.deepEqual(euLisaListingRequests.map(({ url }) => url), [euLisaUrl], "eu-LISA injects only its initial listing and does not paginate");
+    assert.deepEqual(euLisaArticleRequests.map(({ url }) => url), euLisaExpectedValidationOrder, "eu-LISA accepts the four observed URL families, canonicalizes first-wins, and continues after rejected/exhausted siblings");
+    assert.equal(euLisaWarnings.filter((line) => line.includes(euLisaFailureUrl)).length, 1, "eu-LISA warns once after private-validator retry exhaustion");
+    assertNoRealIo("eu-LISA injected listing and private validation");
+
+    const euLisaEmptyRequests = [];
+    assert.deepEqual(await extractWebsiteItems(euLisaFeed, { httpClient: { get: async (url, options) => { recordEuLisaCall(); euLisaEmptyRequests.push({ url, options }); assertWebsiteRequest({ url, options }, euLisaUrl); return { data: "<html><body></body></html>", request: { res: { responseUrl: euLisaResponseUrl } } }; } } }), [], "eu-LISA empty listing returns no items");
+    assert.deepEqual(euLisaEmptyRequests.map(({ url }) => url), [euLisaUrl]); assertNoRealIo("eu-LISA empty listing");
+
+    const euLisaBareCapUrl = "https://eulisa.europa.eu/newsroom/synthetic-cap-0";
+    const euLisaCapUrls = Array.from({ length: 32 }, (_, index) => index === 0 ? euLisaBareCapUrl : `https://www.eulisa.europa.eu/${index % 4 === 0 ? "newsroom" : index % 4 === 1 ? "news-and-events/newsroom" : index % 4 === 2 ? "news-and-events/events" : "news-and-events/news"}/synthetic-cap-${index}`);
+    const euLisaBoundedUrls = euLisaCapUrls.slice(0, 30);
+    const euLisaCapRequests = []; const euLisaCapArticleStart = euLisaArticleRequests.length;
+    axios.get = async (url, options) => {
+      recordEuLisaCall(); euLisaArticleRequests.push({ url, options }); assertWebsiteRequest({ url, options }, url);
+      if (euLisaBoundedUrls.indexOf(url) % 2 === 1) return { data: "<html><head><title>Contact us</title></head><body>synthetic cap rejection</body></html>", request: { res: { responseUrl: url } } };
+      if (euLisaBoundedUrls.includes(url)) return { data: euLisaArticle, request: { res: { responseUrl: url } } };
+      throw new Error(`eu-LISA must not validate beyond slice(0,30): ${url}`);
+    };
+    const euLisaCapListing = `<html><body>${euLisaCapUrls.map((url, index) => `<article><a href="${url}">Synthetic eu-LISA cap ${index}</a></article>`).join("")}</body></html>`;
+    const euLisaCapItems = await extractWebsiteItems(euLisaFeed, { httpClient: { get: async (url, options) => { recordEuLisaCall(); euLisaCapRequests.push({ url, options }); assertWebsiteRequest({ url, options }, euLisaUrl); return { data: euLisaCapListing, request: { res: { responseUrl: euLisaResponseUrl } } }; } } });
+    assert.deepEqual(euLisaCapRequests.map(({ url }) => url), [euLisaUrl], "eu-LISA cap case performs only its initial listing request");
+    assert.deepEqual(euLisaArticleRequests.slice(euLisaCapArticleStart).map(({ url }) => url), euLisaBoundedUrls, "eu-LISA validates the exact first 30 mixed candidates in discovery order");
+    assert.ok(euLisaArticleRequests.slice(euLisaCapArticleStart).map(({ url }) => url).includes(euLisaBareCapUrl), "eu-LISA validates the accepted bare-host cap candidate within slice(0,30)");
+    assert.deepEqual(euLisaCapItems.map(({ link }) => link), euLisaBoundedUrls.filter((_, index) => index % 2 === 0), "eu-LISA's pre-validation cap retains accepted mixed candidates in order");
+    assertNoRealIo("eu-LISA pre-validation cap");
+
+    const euLisaInitialErrors = []; const euLisaInitialRequests = [];
+    await assert.rejects(extractWebsiteItems(euLisaFeed, { httpClient: { get: async (url, options) => { recordEuLisaCall(); euLisaInitialRequests.push({ url, options }); assertWebsiteRequest({ url, options }, euLisaUrl); const error = new Error(`Synthetic eu-LISA initial failure ${euLisaInitialErrors.length + 1}`); euLisaInitialErrors.push(error); throw error; } } }), (error) => error === euLisaInitialErrors.at(-1), "eu-LISA initial shared fetch preserves exact final error identity");
+    assert.deepEqual(euLisaInitialRequests.map(({ url }) => url), Array(env.scrapeRetryAttempts + 1).fill(euLisaUrl), "eu-LISA initial retry request sequence is fixed");
+    assertNoRealIo("eu-LISA initial retry exhaustion");
+
+    const euLisaDefaultRequests = [];
+    axios.get = async (url, options) => { recordEuLisaCall(); euLisaDefaultRequests.push({ url, options }); assertWebsiteRequest({ url, options }, url); if (url === euLisaUrl) return { data: `<html><body><article><a href="${euLisaPrimaryUrl}">Synthetic default eu-LISA title</a></article></body></html>`, request: { res: { responseUrl: euLisaResponseUrl } } }; if (url === euLisaPrimaryUrl) return { data: euLisaArticle, request: { res: { responseUrl: url } } }; throw new Error(`Unexpected synthetic eu-LISA default URL: ${url}`); };
+    assert.deepEqual(await extractWebsiteItems(euLisaFeed, { validateWebsiteArticleCandidate: async () => { euLisaGenericValidatorPoisonCalls += 1; throw new Error("eu-LISA default client must ignore generic validator injection"); } }), [{ title: "Synthetic eu-LISA article title wins", link: euLisaPrimaryUrl, isoDate: "2025-12-13T14:15:16.000Z", image: "https://www.eulisa.europa.eu/media/synthetic-eulisa.jpg", contentSnippet: euLisaValidatedSnippet, author: "", source: "eulisa.europa.eu" }], "eu-LISA production default client uses shared Axios for listing and private validation");
+    assert.equal(euLisaGenericValidatorPoisonCalls, 0, "eu-LISA default client never invokes generic validator injection");
+    assert.deepEqual(euLisaDefaultRequests.map(({ url }) => url), [euLisaUrl, euLisaPrimaryUrl], "eu-LISA default client has the fixed listing/article sequence");
+    assertNoRealIo("eu-LISA default-client dispatcher");
+  } finally {
+    axios.get = originalEuLisaAxiosGet;
+    console.log = originalEuLisaConsoleLog;
+    console.warn = originalEuLisaConsoleWarn;
+  }
   const expectedLandqartFixtureHttpCalls = 1 + 1;
   const expectedLinxensFixtureHttpCalls = 4 + 3 + 2 + 3 + (env.scrapeRetryAttempts + 2);
   const expectedKoenigFixtureHttpCalls = 53 + (2 * env.scrapeRetryAttempts);
   const expectedAtlanticFixtureHttpCalls = 47 + (3 * env.scrapeRetryAttempts);
   assert.equal(sicpaFixtureHttpCalls, expectedSicpaFixtureHttpCalls, "SICPA must use its fixed fixture HTTP call budget");
   assert.equal(iqFixtureHttpCalls, expectedIqFixtureHttpCalls, "IQ Structures must use its fixed fixture HTTP call budget");
+  assert.equal(euLisaFixtureHttpCalls, expectedEuLisaFixtureHttpCalls, "eu-LISA must use its fixed fixture HTTP call budget");
   assert.equal(atlanticFixtureHttpCalls, expectedAtlanticFixtureHttpCalls, "Atlantic Zeiser must use its fixed fixture HTTP call budget");
   assert.equal(cbpFixtureHttpCalls, expectedCbpFixtureHttpCalls, "CBP must use its fixed fixture HTTP call budget");
-  assert.equal(fixtureHttpCalls, 12 + (2 * (env.scrapeRetryAttempts + 1)) + 5 + 3 + 10 + env.scrapeRetryAttempts + 11 + env.scrapeRetryAttempts + expectedLandqartFixtureHttpCalls + expectedLinxensFixtureHttpCalls + expectedKoenigFixtureHttpCalls + expectedAtlanticFixtureHttpCalls + expectedGovUkFixtureHttpCalls + expectedCbpFixtureHttpCalls + expectedSicpaFixtureHttpCalls + expectedIqFixtureHttpCalls, "each parser path must use its injected fixture HTTP boundary");
+  assert.equal(fixtureHttpCalls, 12 + (2 * (env.scrapeRetryAttempts + 1)) + 5 + 3 + 10 + env.scrapeRetryAttempts + 11 + env.scrapeRetryAttempts + expectedLandqartFixtureHttpCalls + expectedLinxensFixtureHttpCalls + expectedKoenigFixtureHttpCalls + expectedAtlanticFixtureHttpCalls + expectedGovUkFixtureHttpCalls + expectedCbpFixtureHttpCalls + expectedSicpaFixtureHttpCalls + expectedIqFixtureHttpCalls + expectedEuLisaFixtureHttpCalls, "each parser path must use its injected fixture HTTP boundary");
   process.stdout.write("source parser contracts: PASS\\n");
 } finally {
   axios.defaults.adapter = original.axiosAdapter; http.request = original.httpRequest; https.request = original.httpsRequest; net.connect = original.netConnect; globalThis.fetch = original.fetch;
