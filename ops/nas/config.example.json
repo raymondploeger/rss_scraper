@@ -3,7 +3,7 @@
     "host": "nas.example.invalid", "user": "backup-reader", "port": 22,
     "identity_file": "/home/OPERATOR/.ssh/nas_backup_ed25519",
     "known_hosts": "/home/OPERATOR/.ssh/known_hosts",
-    "remote_dir": "/volume2/docker/rss_scraper_test_20261214/backups",
+    "remote_dir": "/volume2/docker/rss_scraper_production/backups",
     "destination_dir": "/home/OPERATOR/private/rss-nas-backups",
     "result_file": "/home/OPERATOR/private/rss-nas-backups/result.json",
     "stale_hours": 36, "max_bytes": 536870912, "reserve_bytes": 67108864,

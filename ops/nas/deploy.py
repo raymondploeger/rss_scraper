@@ -3,8 +3,8 @@
 import argparse,fcntl,json,os,re,subprocess,sys,tempfile,time,urllib.request
 from datetime import datetime,timedelta,timezone
 from pathlib import Path
-REPO="raymondploeger/rss_scraper";BRANCH="main";PROJECT="rss_scraper_test_20261214"
-ROOT=Path("/volume2/docker/rss_scraper_test_20261214");COMPOSE=ROOT/"docker-compose.yaml";STATE_DIR=ROOT/"automation/state";BASELINE="405e7287890aafe68105dbbd744b25f27ee2a549"
+REPO="raymondploeger/rss_scraper";BRANCH="main";PROJECT="rss_scraper_production"
+ROOT=Path("/volume2/docker/rss_scraper_production");COMPOSE=ROOT/"docker-compose.yaml";STATE_DIR=ROOT/"automation/state";BASELINE="405e7287890aafe68105dbbd744b25f27ee2a549"
 SHA=re.compile(r"^[0-9a-f]{40}$");IMAGE_ID=re.compile(r"^sha256:[0-9a-f]{64}$");BEGIN="# NAS APP BEGIN";END="# NAS APP END"
 class PolicyError(RuntimeError):pass
 def validate_sha(x):return x if isinstance(x,str) and SHA.fullmatch(x) else None

@@ -12,11 +12,29 @@ from deploy import (BASELINE, PolicyError, replace_app_section, validate_sha,
 
 
 class DeployTests(unittest.TestCase):
+    def test_operational_project_root_and_container_targets_use_production_name(self):
+        self.assertEqual(deploy_module.PROJECT, "rss_scraper_production")
+        self.assertEqual(deploy_module.ROOT, Path("/volume2/docker/rss_scraper_production"))
+        self.assertEqual(
+            deploy_module.compose_args(Path("/candidate/docker-compose.yaml")),
+            ["docker", "compose", "--project-name", "rss_scraper_production",
+             "--project-directory", "/volume2/docker/rss_scraper_production",
+             "-f", "/candidate/docker-compose.yaml"],
+        )
+        self.assertEqual(
+            deploy_module.PROJECT + "-backup-1",
+            "rss_scraper_production-backup-1",
+        )
+        self.assertEqual(
+            deploy_module.PROJECT + "-app-1",
+            "rss_scraper_production-app-1",
+        )
+
     def test_documented_controller_network_and_fixture_are_test_only(self):
         root = Path(__file__).parents[2]
         operations = (root / "docs" / "nas-operations.md").read_text()
         fixture = (Path(__file__).parent / "fixtures" / "production-compose.yaml").read_text()
-        self.assertIn("--network rss_scraper_test_20261214_default", operations)
+        self.assertIn("--network rss_scraper_production_default", operations)
         self.assertIn("http://app:3000", operations)
         self.assertIn("inspecteer eerst het werkelijk gebruikte netwerk", operations.lower())
         self.assertTrue(fixture.startswith("# TEST INPUT ONLY"))
@@ -90,14 +108,16 @@ class DeployTests(unittest.TestCase):
                 calls.append(args)
                 if args[:3] == ["docker", "image", "inspect"]: return SimpleNamespace(returncode=0, stdout="sha256:" + "b"*64 + " " + "a"*40 + "\n")
                 if args[:3] == ["docker", "inspect", "--format"]: return SimpleNamespace(returncode=0, stdout="sha256:" + "c"*64 + "\n")
-                if args[:3] == ["docker", "exec", "rss_scraper_test_20261214-backup-1"]: return SimpleNamespace(returncode=0, stdout="rss-nas-production-20261214T120000Z-" + "a" * 64 + ".dump\n")
+                if args[:3] == ["docker", "exec", "rss_scraper_production-backup-1"]: return SimpleNamespace(returncode=0, stdout="rss-nas-production-20261214T120000Z-" + "a" * 64 + ".dump\n")
                 return SimpleNamespace(returncode=0, stdout="")
             config={"rollback_timeout_seconds":1}
             with patch.object(deploy_module,"COMPOSE",compose), patch.object(deploy_module,"ROOT",Path(temp)), patch.object(deploy_module,"approved_head",return_value="a"*40), patch.object(deploy_module,"verified_runtime",side_effect=RuntimeError("transient probe exception")), patch.object(deploy_module,"api_ready",return_value=True):
                 with self.assertRaisesRegex(RuntimeError,"transient probe exception"):
                     deploy_module.deployment(config,"a"*40,fake)
             self.assertEqual(compose.read_text(),original)
-            self.assertFalse(any(c[:3] == ["docker", "exec", "rss_scraper_test_20261214-postgres-1"] for c in calls))
+            self.assertTrue(any(c[:3] == ["docker", "exec", "rss_scraper_production-backup-1"] for c in calls))
+            self.assertTrue(any(c == ["docker", "inspect", "--format", "{{.Image}}", "rss_scraper_production-app-1"] for c in calls))
+            self.assertFalse(any(c[:3] == ["docker", "exec", "rss_scraper_production-postgres-1"] for c in calls))
 
     def test_rollback_failure_is_critical(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -105,7 +125,7 @@ class DeployTests(unittest.TestCase):
             def fake(args, timeout=0):
                 if args[:3]==["docker","image","inspect"]:return SimpleNamespace(returncode=0,stdout="sha256:"+"b"*64+" "+"a"*40+"\n")
                 if args[:3]==["docker","inspect","--format"]:return SimpleNamespace(returncode=0,stdout="sha256:"+"c"*64+"\n")
-                if args[:3]==["docker","exec","rss_scraper_test_20261214-backup-1"]:return SimpleNamespace(returncode=0,stdout="rss-nas-production-20261214T120000Z-"+"a"*64+".dump\n")
+                if args[:3]==["docker","exec","rss_scraper_production-backup-1"]:return SimpleNamespace(returncode=0,stdout="rss-nas-production-20261214T120000Z-"+"a"*64+".dump\n")
                 return SimpleNamespace(returncode=0,stdout="")
             with patch.object(deploy_module,"COMPOSE",compose), patch.object(deploy_module,"approved_head",return_value="a"*40), patch.object(deploy_module,"verified_runtime",return_value=False), patch.object(deploy_module,"rollback",side_effect=RuntimeError("critical rollbackfailed: compose")):
                 with self.assertRaisesRegex(RuntimeError,"critical rollbackfailed"):
